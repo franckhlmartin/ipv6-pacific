@@ -64,34 +64,61 @@
     return;
   }
 
-  var NODE_R = 28;
+  var nCount = nodes.length;
+  // Fixed height tiers by ASN count (not a smooth formula)—keeps dense economies usable.
+  var height;
+  if (nCount <= 8) {
+    height = 280;
+  } else if (nCount <= 20) {
+    height = 360;
+  } else if (nCount <= 40) {
+    height = 480;
+  } else if (nCount <= 70) {
+    height = 640;
+  } else if (nCount <= 100) {
+    height = 800;
+  } else {
+    height = 960;
+  }
+  // Slightly smaller nodes when the set is large so disks fit the tier.
+  var NODE_R = nCount <= 40 ? 28 : nCount <= 70 ? 24 : nCount <= 100 ? 20 : 18;
   var PAD = NODE_R + 8;
-  var MIN_DIST = NODE_R * 2 + 14;
-  var LINK_LEN = MIN_DIST + 36;
 
   var width = Math.max(320, svgHost.clientWidth || 640);
-  // Grow taller when many ASNs so force layout has room to breathe.
-  var height = Math.min(520, Math.max(300, 220 + Math.ceil(nodes.length / 4) * 56));
+  svgHost.style.maxHeight = height + 'px';
+
+  // Target spacing from canvas area so dense economies fill the box instead of clustering.
+  var area = Math.max(1, (width - PAD * 2) * (height - PAD * 2));
+  var ideal = Math.sqrt(area / nCount);
+  var MIN_DIST = Math.max(NODE_R * 2 + 12, ideal * 0.9);
+  var LINK_LEN = Math.max(MIN_DIST + 24, ideal * 1.15);
+  var springK = nCount > 40 ? 0.012 : nCount > 20 ? 0.022 : 0.04;
+  var homePull = nCount > 40 ? 0.028 : nCount > 20 ? 0.016 : 0.006;
+  var charge = 1200 + nCount * 55;
 
   // Seed across the full canvas (jittered grid), not a tight circle.
-  var cols = Math.max(2, Math.ceil(Math.sqrt(nodes.length * (width / height))));
-  var rows = Math.max(1, Math.ceil(nodes.length / cols));
+  var cols = Math.max(2, Math.ceil(Math.sqrt(nCount * (width / height))));
+  var rows = Math.max(1, Math.ceil(nCount / cols));
   var cellW = (width - PAD * 2) / cols;
   var cellH = (height - PAD * 2) / rows;
 
   var simNodes = nodes.map(function (n, i) {
     var col = i % cols;
     var row = Math.floor(i / cols);
-    var jitterX = (Math.random() - 0.5) * cellW * 0.35;
-    var jitterY = (Math.random() - 0.5) * cellH * 0.35;
+    var jitterX = (Math.random() - 0.5) * cellW * 0.25;
+    var jitterY = (Math.random() - 0.5) * cellH * 0.25;
+    var hx = PAD + cellW * (col + 0.5) + jitterX;
+    var hy = PAD + cellH * (row + 0.5) + jitterY;
     return {
       asn: n.asn_number,
       label: n.asn || asnLabel(n.asn_number),
       name: n.name || '',
       routesHint: n.peers_v6_total,
       hasIPv6Routes: !!n.has_ipv6_routes,
-      x: PAD + cellW * (col + 0.5) + jitterX,
-      y: PAD + cellH * (row + 0.5) + jitterY,
+      homeX: hx,
+      homeY: hy,
+      x: hx,
+      y: hy,
       vx: 0,
       vy: 0
     };
@@ -177,6 +204,9 @@
     text.setAttribute('text-anchor', 'middle');
     text.setAttribute('dy', '0.35em');
     text.setAttribute('class', 'peer-graph-node__label');
+    if (NODE_R < 24) {
+      text.setAttribute('font-size', NODE_R <= 18 ? '8px' : '9px');
+    }
     text.textContent = n.label;
 
     var title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
@@ -312,7 +342,7 @@
 
   function tickForce(alpha) {
     var i, j, a, b, dx, dy, dist, f, overlap;
-    // Collision / repulsion — keep circles from overlapping; stronger when close.
+    // Collision + long-range charge — scale up with ASN count so dense pages spread.
     for (i = 0; i < simNodes.length; i++) {
       a = simNodes[i];
       for (j = i + 1; j < simNodes.length; j++) {
@@ -322,13 +352,13 @@
         dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
         if (dist < MIN_DIST) {
           overlap = (MIN_DIST - dist) / dist;
-          f = overlap * 0.55 * alpha;
+          f = overlap * 0.75 * alpha;
           a.vx += dx * f;
           a.vy += dy * f;
           b.vx -= dx * f;
           b.vy -= dy * f;
-        } else {
-          f = ((1800 * alpha) / (dist * dist)) * 0.35;
+        } else if (dist < ideal * 3.5) {
+          f = ((charge * alpha) / (dist * dist)) * 0.55;
           a.vx += (dx / dist) * f;
           a.vy += (dy / dist) * f;
           b.vx -= (dx / dist) * f;
@@ -336,24 +366,24 @@
         }
       }
     }
-    // Soft springs on peer edges.
+    // Soft springs — weak on dense graphs so links don't collapse the layout.
     simEdges.forEach(function (e) {
       dx = e.target.x - e.source.x;
       dy = e.target.y - e.source.y;
       dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
-      f = ((dist - LINK_LEN) / dist) * 0.04 * alpha;
+      f = ((dist - LINK_LEN) / dist) * springK * alpha;
       e.source.vx += dx * f;
       e.source.vy += dy * f;
       e.target.vx -= dx * f;
       e.target.vy -= dy * f;
     });
-    // Mild pull toward canvas center so the cloud stays framed, but weak enough
-    // that nodes still use left/right space on wide screens.
+    // Anchor toward grid homes so nodes stay spread across the full canvas
+    // (no center-of-mass gravity, which caused the dense cluster).
     simNodes.forEach(function (n) {
-      n.vx += (width / 2 - n.x) * 0.004 * alpha;
-      n.vy += (height / 2 - n.y) * 0.008 * alpha;
-      n.vx *= 0.82;
-      n.vy *= 0.82;
+      n.vx += (n.homeX - n.x) * homePull * alpha;
+      n.vy += (n.homeY - n.y) * homePull * alpha;
+      n.vx *= 0.8;
+      n.vy *= 0.8;
       n.x += n.vx;
       n.y += n.vy;
       n.x = Math.max(PAD, Math.min(width - PAD, n.x));
@@ -364,10 +394,10 @@
 
   paint();
   var frames = 0;
-  var maxFrames = 220;
+  var maxFrames = nCount > 40 ? 280 : 220;
   function frame() {
     var alpha = 1 - frames / maxFrames;
-    tickForce(0.35 + alpha * 0.9);
+    tickForce(0.4 + alpha * 0.9);
     frames++;
     if (frames < maxFrames) {
       requestAnimationFrame(frame);

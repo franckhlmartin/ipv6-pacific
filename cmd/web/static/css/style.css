@@ -436,7 +436,8 @@ h2 { font-size: 1.15rem; margin-top: 1.5rem; }
 .peer-graph-svg {
   width: 100%;
   max-width: none;
-  max-height: 540px;
+  /* JS sets height / max-height by ASN-count tiers (up to ~960px). */
+  max-height: 960px;
   margin: 0.6rem 0 0.4rem;
   background: #fafafa;
   border: 1px solid #e5e7eb;
@@ -500,16 +501,24 @@ h2 { font-size: 1.15rem; margin-top: 1.5rem; }
   margin: 0.75rem 0 0.25rem;
   font-size: 0.95rem;
 }
+.peer-graph-list {
+  max-width: 40rem;
+  max-height: 8.5rem; /* ~5 rows */
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0.35rem 0.5rem 0.35rem 0.25rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  background: #fafafa;
+}
 .peer-graph-pairs {
   margin: 0;
   padding-left: 1.2rem;
-  columns: 2;
-  column-gap: 1.5rem;
-  max-width: 40rem;
+  columns: 1;
 }
 .peer-graph-pairs li {
-  break-inside: avoid;
-  margin: 0.15rem 0;
+  margin: 0.2rem 0;
+  line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
 .bgphe-row--peer-hl td {
@@ -517,11 +526,8 @@ h2 { font-size: 1.15rem; margin-top: 1.5rem; }
   outline-offset: -2px;
 }
 @media (max-width: 640px) {
-  .peer-graph-pairs {
-    columns: 1;
-  }
-  .peer-graph-svg {
-    max-height: 420px;
+  .peer-graph-list {
+    max-width: none;
   }
 }
 .scope-global {
