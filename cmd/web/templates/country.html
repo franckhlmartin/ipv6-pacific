@@ -119,7 +119,7 @@
           <tbody>
             {{range $networks}}
             {{$probes := atlasProbesForASN $atlas .ASNNumber}}
-            <tr class="bgphe-row {{bgpheRowClass .}}" aria-label="{{bgpheRowAria .}}">
+            <tr id="asn-{{.ASNNumber}}" class="bgphe-row {{bgpheRowClass .}}" data-asn="{{.ASNNumber}}" aria-label="{{bgpheRowAria .}}">
               <td data-sort-value="{{.ASNNumber}}">
                 {{if .HERoutesNA}}
                 <a href="https://stats.labs.apnic.net/ipv6/{{.ASN}}?c={{$.ISO}}" target="_blank" rel="noopener">{{.ASN}}</a>
@@ -189,6 +189,27 @@
         Stack: v4 / v6 / v4+v6 from Atlas works tags (? = ASN/capable fallback).
         {{- end}}
       </p>
+
+      {{if .HasIPv6PeerGraph}}
+      <section id="ipv6-peer-graph" class="peer-graph" aria-labelledby="peer-graph-heading" data-peer-graph>
+        <h3 id="peer-graph-heading">In-economy peering (among listed ASNs)</h3>
+        <p class="meta peer-graph-lead">Shows which ASNs on this economy’s list HE observes as peers <strong>of each other</strong>—a view of local interconnect among operators here, rather than only reaching each other via a third party in another country. <strong class="peer-graph-legend-v6">Green = IPv6 only</strong>; <strong class="peer-graph-legend-v4">red = IPv4 only</strong>; <strong class="peer-graph-legend-dual">blue = IPv4+IPv6</strong>. Node fill matches the BGP table (green = announces IPv6 routes). HE routing visibility only—not proof of bilateral contracts, path quality, or that traffic stays on-island. Not used in deployment scores.</p>
+        {{if .PeerGraphIncomplete}}
+        <p class="meta peer-graph-banner" role="status">Snapshot may be incomplete (cache miss, fetch errors, or fetch budget).</p>
+        {{end}}
+        {{if lt .PeerGraphNodeCount 2}}
+        <p class="meta">Fewer than two ASNs on this economy’s list — nothing to graph.</p>
+        {{else}}
+        <div class="peer-graph-svg" data-peer-graph-svg></div>
+        <p class="meta peer-graph-detail" data-peer-graph-detail>Select an ASN in the diagram to highlight its BGP table row and list in-economy IPv6 peers.</p>
+        {{end}}
+        <h4 class="peer-graph-list-title">Peer pairs (text)</h4>
+        <div class="peer-graph-list" data-peer-graph-list></div>
+        <p class="meta peer-graph-foot">Source: HE ASN pages <code>#table_peers4</code> / <code>#table_peers6</code>, edges only between ASNs listed for this economy, and only when both ends announce routes in that family (<code>routes_v4</code> / <code>routes_v6</code>). Missing edge ≠ no local peering; presence ≠ policy, capacity, or that traffic avoids foreign transit. Shared ASN peer cache TTL {{.PeerGraphCacheTTL}}.</p>
+      </section>
+      <script nonce="{{.Nonce}}">window.__IPV6_PEER_GRAPH__ = {{.PeerGraphJSON}};</script>
+      {{end}}
+
       {{else if .AtlasOrphans}}
       <div class="atlas-orphans-wrap">
         <p class="meta atlas-orphans-lead">Atlas probes with no ASN:</p>
@@ -345,6 +366,7 @@
         <li class="legend-list__item"><span>IPv6 pref. %:</span> <span>Country-scoped — APNIC Labs economy page for this ISO2 (e.g. Starlink preference among measurements in this economy).</span></li>
         <li class="legend-list__item"><span>IPv4/IPv6 routes (unmarked):</span> <span>From the HE country listing for this economy.</span></li>
         <li class="legend-list__item"><span>Routes marked <abbr class="scope-global" title="Worldwide announced prefixes">global</abbr>:</span> <span>From the ASN’s HE page (<code>bgp.he.net/AS…</code>) — worldwide announced prefixes, not limited to this economy.</span></li>
+        <li class="legend-list__item"><span>In-economy peering graph:</span> <span>HE-visible peers <em>among ASNs listed for this economy</em> (green = IPv6 only, red = IPv4 only, blue = both)—suggests local peering vs relying only on offshore third parties. Not interconnect health or score input.</span></li>
       </ul>
     </section>
   </main>
@@ -370,6 +392,7 @@
   {{if or .HasResults .HasBGPHETable}}<script src="/static/js/country-table-ramp.js"></script>{{end}}
   {{if or .HasResults .HasBGPHETable}}<script src="/static/js/table-sort.js"></script>{{end}}
   {{if .HasBGPHETable}}<script src="/static/js/rpki-error-dialog.js"></script>{{end}}
+  {{if .HasIPv6PeerGraph}}<script src="/static/js/ipv6-peer-graph.js"></script>{{end}}
   <script nonce="{{.Nonce}}">
     window.__PROBE_V4__ = {{if .ProbeV4}}"{{.ProbeV4}}"{{else}}""{{end}};
     window.__PROBE_V6__ = {{if .ProbeV6}}"{{.ProbeV6}}"{{else}}""{{end}};

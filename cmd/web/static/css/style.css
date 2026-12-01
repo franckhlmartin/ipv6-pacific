@@ -412,6 +412,118 @@ h2 { font-size: 1.15rem; margin-top: 1.5rem; }
   margin-bottom: 1.25rem;
   line-height: 1.55;
 }
+.peer-graph {
+  width: 100%;
+  margin: 0 0 1.5rem;
+  padding: 0.85rem 0 0;
+  border-top: 1px solid #e5e7eb;
+}
+.peer-graph h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.15rem;
+}
+.peer-graph-lead,
+.peer-graph-foot,
+.peer-graph-banner,
+.peer-graph-detail {
+  max-width: none;
+  width: 100%;
+  line-height: 1.5;
+}
+.peer-graph-banner {
+  color: #92400e;
+}
+.peer-graph-svg {
+  width: 100%;
+  max-width: none;
+  max-height: 540px;
+  margin: 0.6rem 0 0.4rem;
+  background: #fafafa;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.peer-graph-legend-v6 {
+  color: #15803d;
+}
+.peer-graph-legend-v4 {
+  color: #b91c1c;
+}
+.peer-graph-legend-dual {
+  color: #1d4ed8;
+}
+.peer-graph-link {
+  fill: none;
+}
+.peer-graph-link--v4 {
+  stroke: rgba(185, 28, 28, 0.55);
+  stroke-width: 1.75;
+}
+.peer-graph-link--v6 {
+  stroke: rgba(21, 128, 61, 0.95);
+  stroke-width: 3.25;
+}
+.peer-graph-link--dual {
+  stroke: rgba(29, 78, 216, 0.95);
+  stroke-width: 3.5;
+}
+.peer-graph-node__dot {
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+.peer-graph-node--v6 .peer-graph-node__dot {
+  fill: rgba(22, 163, 74, 0.22);
+  stroke: rgba(21, 128, 61, 0.9);
+}
+.peer-graph-node--v4 .peer-graph-node__dot {
+  fill: rgba(220, 38, 38, 0.2);
+  stroke: rgba(185, 28, 28, 0.9);
+}
+.peer-graph-node.is-selected .peer-graph-node__dot {
+  stroke-width: 2.75;
+}
+.peer-graph-node--v6.is-selected .peer-graph-node__dot {
+  fill: rgba(22, 163, 74, 0.4);
+  stroke: #14532d;
+}
+.peer-graph-node--v4.is-selected .peer-graph-node__dot {
+  fill: rgba(220, 38, 38, 0.38);
+  stroke: #7f1d1d;
+}
+.peer-graph-node__label {
+  font-size: 11px;
+  fill: #111;
+  pointer-events: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.peer-graph-list-title {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.95rem;
+}
+.peer-graph-pairs {
+  margin: 0;
+  padding-left: 1.2rem;
+  columns: 2;
+  column-gap: 1.5rem;
+  max-width: 40rem;
+}
+.peer-graph-pairs li {
+  break-inside: avoid;
+  margin: 0.15rem 0;
+  font-variant-numeric: tabular-nums;
+}
+.bgphe-row--peer-hl td {
+  outline: 2px solid #2e7d32;
+  outline-offset: -2px;
+}
+@media (max-width: 640px) {
+  .peer-graph-pairs {
+    columns: 1;
+  }
+  .peer-graph-svg {
+    max-height: 420px;
+  }
+}
 .scope-global {
   font-size: 0.75em;
   font-weight: 600;

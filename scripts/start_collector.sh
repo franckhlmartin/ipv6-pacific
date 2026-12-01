@@ -16,5 +16,13 @@ source "$(dirname "$0")/region_env.sh"
 region_env_setup "collector" "$@"
 set -- "${REGION_ENV_REMAINING_ARGS[@]+"${REGION_ENV_REMAINING_ARGS[@]}"}"
 
-echo "Starting collector REGION=${REGION} DATA_DIR=${DATA_DIR} $*"
+# Local/dev only: shorter measurement timeouts when unset. Production systemd leaves
+# these unset so internal/checks DefaultConfig applies (5s / 15s / 10s / 120s).
+: "${DNS_TIMEOUT:=3s}"
+: "${HTTP_CLIENT_TIMEOUT:=5s}"
+: "${SMTP_TIMEOUT:=3s}"
+: "${CHECK_DOMAIN_DEADLINE:=45s}"
+export DNS_TIMEOUT HTTP_CLIENT_TIMEOUT SMTP_TIMEOUT CHECK_DOMAIN_DEADLINE
+
+echo "Starting collector REGION=${REGION} DATA_DIR=${DATA_DIR} DNS_TIMEOUT=${DNS_TIMEOUT} HTTP_CLIENT_TIMEOUT=${HTTP_CLIENT_TIMEOUT} SMTP_TIMEOUT=${SMTP_TIMEOUT} CHECK_DOMAIN_DEADLINE=${CHECK_DOMAIN_DEADLINE} $*"
 exec go run ./cmd/collector/ "$@"

@@ -24,6 +24,40 @@ func TestParseASNPageHTML_fixture(t *testing.T) {
 	if info.Name != "Pacific Community" {
 		t.Fatalf("name: %q", info.Name)
 	}
+	if len(info.PeersV6) != 0 {
+		t.Fatalf("expected no peers table, got %v", info.PeersV6)
+	}
+}
+
+func TestParseASNPageHTML_peersV6(t *testing.T) {
+	info, err := ParseASNPageHTML(strings.NewReader(mustRead(t, "asn_45349_peers_fragment.html")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.RoutesV4 != 103 || info.RoutesV6 != 1 {
+		t.Fatalf("routes: v4=%d v6=%d", info.RoutesV4, info.RoutesV6)
+	}
+	if info.Name != "Telecom Fiji Ltd" {
+		t.Fatalf("name: %q", info.Name)
+	}
+	want4 := []int{4637, 4638}
+	if len(info.PeersV4) != len(want4) {
+		t.Fatalf("peers4 len=%d want %d (%v)", len(info.PeersV4), len(want4), info.PeersV4)
+	}
+	for i, n := range want4 {
+		if info.PeersV4[i] != n {
+			t.Fatalf("peers4[%d]=%d want %d", i, info.PeersV4[i], n)
+		}
+	}
+	want6 := []int{4637, 174, 6939, 4638}
+	if len(info.PeersV6) != len(want6) {
+		t.Fatalf("peers6 len=%d want %d (%v)", len(info.PeersV6), len(want6), info.PeersV6)
+	}
+	for i, n := range want6 {
+		if info.PeersV6[i] != n {
+			t.Fatalf("peers6[%d]=%d want %d (full %v)", i, info.PeersV6[i], n, info.PeersV6)
+		}
+	}
 }
 
 func TestRetainSourceBracket(t *testing.T) {

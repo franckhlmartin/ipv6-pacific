@@ -388,26 +388,38 @@ func collectCountry(ctx context.Context, root, dataDir string, pacific *config.P
 		log.Printf("[collector] %s: BGP networks after Atlas ASN merge=%d (was %d)", c.ISO2, len(heTable.Networks), beforeAtlasASNs)
 	}
 
-	if !skipHEBGP() && heTable != nil {
+	var heASNRecords map[int]*bgphe.ASNCacheRecord
+	var heASNStats bgphe.CacheStats
+	heCacheTTL := bgphe.HEASNCacheTTLFromEnv()
+	if !skipHEBGP() && heTable != nil && len(heTable.Networks) > 0 {
+		nASN := 0
 		na := 0
 		for _, row := range heTable.Networks {
+			if row.ASNNumber > 0 {
+				nASN++
+			}
 			if row.HERoutesNA {
 				na++
 			}
 		}
-		if na > 0 {
-			log.Printf("[collector] %s: fetching HE ASN pages for %d networks missing country-list routes …", c.ISO2, na)
-			actx, cancel := context.WithTimeout(ctx, time.Duration(na+2)*8*time.Second)
-			filled, heErrs := bgphe.EnrichHERoutesFromASNPages(actx, heTable, hc, 400*time.Millisecond)
-			cancel()
-			log.Printf("[collector] %s: HE ASN page routes filled=%d (errors=%d)", c.ISO2, filled, len(heErrs))
-			for i, e := range heErrs {
-				if i >= 5 {
-					log.Printf("[collector] %s: HE ASN page … %d more errors", c.ISO2, len(heErrs)-5)
-					break
-				}
-				log.Printf("[collector] %s: HE ASN page: %v", c.ISO2, e)
-			}
+		cacheDir := bgphe.ASNCacheDir(dataDir)
+		opts := bgphe.CacheOptions{
+			Dir:        cacheDir,
+			TTL:        heCacheTTL,
+			Pause:      bgphe.DefaultHEASNPause,
+			MaxFetches: bgphe.HEASNMaxFetchesFromEnv(),
+		}
+		log.Printf("[collector] %s: ensuring HE ASN cache for %d network(s) (NA routes=%d, ttl=%s, max_fetches=%d) …",
+			c.ISO2, nASN, na, heCacheTTL, opts.MaxFetches)
+		actx, cancel := context.WithTimeout(ctx, time.Duration(nASN+2)*8*time.Second)
+		recs, ensureErr := bgphe.EnsureASNCachesForNetworks(actx, heTable.Networks, hc, opts, &heASNStats)
+		cancel()
+		heASNRecords = recs
+		filled := bgphe.ApplyCachedRoutesToTable(heTable, heASNRecords)
+		log.Printf("[collector] %s: HE ASN cache hits=%d misses=%d fetches=%d fetch_errors=%d budget_stops=%d routes_filled=%d",
+			c.ISO2, heASNStats.Hits, heASNStats.Misses, heASNStats.Fetches, heASNStats.FetchErrors, heASNStats.BudgetStops, filled)
+		if ensureErr != nil {
+			log.Printf("[collector] %s: HE ASN cache ensure ended: %v", c.ISO2, ensureErr)
 		}
 	}
 
@@ -422,6 +434,27 @@ func collectCountry(ctx context.Context, root, dataDir string, pacific *config.P
 		rs := collector.NewRipestatClient(hc)
 		collector.EnrichBGPRPKI(rctx, heTable, prevBGPHE, rs, verbose, c.ISO2)
 		cancel()
+	}
+
+	if heTable != nil {
+		var prevGraph *model.BGPHEIPv6PeerGraph
+		if prevBGPHE != nil {
+			prevGraph = prevBGPHE.IPv6PeerGraph
+		}
+		switch {
+		case skipHEBGP():
+			// heTable already carries previous snapshot including peer graph when reused.
+		case skipHEPeerGraph():
+			log.Printf("[collector] %s: skipping HE IPv6 peer graph (COLLECTOR_SKIP_HE_PEER_GRAPH)", c.ISO2)
+			heTable.IPv6PeerGraph = prevGraph
+		default:
+			candidate := bgphe.BuildIPv6PeerGraph(heTable.Networks, heASNRecords, &heASNStats, heCacheTTL, time.Now().UTC())
+			heTable.IPv6PeerGraph = bgphe.ResolveIPv6PeerGraph(candidate, prevGraph)
+			if heTable.IPv6PeerGraph != nil {
+				log.Printf("[collector] %s: IPv6 peer graph nodes=%d edges=%d incomplete=%v",
+					c.ISO2, len(heTable.IPv6PeerGraph.Nodes), len(heTable.IPv6PeerGraph.Edges), heTable.IPv6PeerGraph.Incomplete)
+			}
+		}
 	}
 
 	if err := writeCountry(results, ap, heTable, atlasSnap); err != nil {
@@ -512,6 +545,11 @@ func getenv(key, def string) string {
 // skipHEBGP skips bgp.he.net scraping when COLLECTOR_SKIP_HE_BGP=1 (ops kill switch).
 func skipHEBGP() bool {
 	return strings.TrimSpace(os.Getenv("COLLECTOR_SKIP_HE_BGP")) == "1"
+}
+
+// skipHEPeerGraph skips building ipv6_peer_graph when COLLECTOR_SKIP_HE_PEER_GRAPH=1.
+func skipHEPeerGraph() bool {
+	return strings.TrimSpace(os.Getenv("COLLECTOR_SKIP_HE_PEER_GRAPH")) == "1"
 }
 
 // mergeRPKIFromPrev copies RPKI fields from previous snapshot by ASN when RPKI collection is skipped.

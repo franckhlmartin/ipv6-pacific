@@ -538,35 +538,61 @@ func countryPage(tmpl *template.Template, w http.ResponseWriter, r *http.Request
 	bgpNetworks := ripeatlas.NetworksWithAtlasASNs(cf.BGPHurricaneElectric, cf.RipeAtlas)
 	hasBGPHETable := len(bgpNetworks) > 0
 	atlasOrphans := ripeatlas.ProbesWithoutASN(cf.RipeAtlas)
+	var peerGraph *model.BGPHEIPv6PeerGraph
+	if cf.BGPHurricaneElectric != nil {
+		peerGraph = cf.BGPHurricaneElectric.IPv6PeerGraph
+	}
+	hasIPv6PeerGraph := peerGraph != nil
+	peerGraphJSON := template.JS("null")
+	peerGraphNodeCount := 0
+	peerGraphIncomplete := false
+	peerGraphCacheTTL := ""
+	if peerGraph != nil {
+		peerGraph = enrichPeerGraphIPv6Routes(peerGraph, bgpNetworks)
+		if rawGraph, err := json.Marshal(peerGraph); err == nil {
+			peerGraphJSON = template.JS(rawGraph)
+		}
+		peerGraphNodeCount = len(peerGraph.Nodes)
+		peerGraphIncomplete = peerGraph.Incomplete
+		peerGraphCacheTTL = prettyDurationLabel(peerGraph.CacheTTL)
+		if peerGraphCacheTTL == "" {
+			peerGraphCacheTTL = "84h"
+		}
+	}
 	log.Printf("country legend rendered iso=%s status_items=%d check_items=%d location_items=%d has_results=%t has_bgp_he=%t", iso, len(statusLegend), len(checkLegend), len(locationLegend), len(cf.Domains) > 0, hasBGPHETable)
 	pageTitle := name + " — " + region.SiteName
 	metaDesc := fmt.Sprintf("%s — IPv6 deployment estimates from DNS, mail, web checks and APNIC Labs data (%s).", name, region.SiteName)
 	data := map[string]any{
-		"ISO":             iso,
-		"Name":            name,
-		"SiteName":        region.SiteName,
-		"Country":         cf,
-		"Summary":         sum,
-		"Title":           pageTitle,
-		"BorderClass":     borderClass,
-		"FooterVariant":   "country",
-		"ProbeV4":         probeV4,
-		"ProbeV6":         probeV6,
-		"ProbeDS":         probeDS,
-		"ShowDualProbe":   probeV4 != "" && probeV6 != "",
-		"HasResults":      len(cf.Domains) > 0,
-		"HasBGPHETable":   hasBGPHETable,
-		"BGPNetworks":     bgpNetworks,
-		"AtlasOrphans":    atlasOrphans,
-		"EconomyScorePct": economyScorePct,
-		"Generated":       cf.GeneratedAt.Format(time.RFC3339),
-		"LegendStatus":    statusLegend,
-		"LegendChecks":    checkLegend,
-		"LegendLocation":  locationLegend,
-		"ScoreLegend":     scoreLegend,
-		"DMARCRampLegend": scoring.DMARCRampLegend(),
-		"RPKIRampLegend":  scoring.RPKIRampLegend(),
-		"Nonce":           httpserver.CSPNonce(r),
+		"ISO":                 iso,
+		"Name":                name,
+		"SiteName":            region.SiteName,
+		"Country":             cf,
+		"Summary":             sum,
+		"Title":               pageTitle,
+		"BorderClass":         borderClass,
+		"FooterVariant":       "country",
+		"ProbeV4":             probeV4,
+		"ProbeV6":             probeV6,
+		"ProbeDS":             probeDS,
+		"ShowDualProbe":       probeV4 != "" && probeV6 != "",
+		"HasResults":          len(cf.Domains) > 0,
+		"HasBGPHETable":       hasBGPHETable,
+		"BGPNetworks":         bgpNetworks,
+		"AtlasOrphans":        atlasOrphans,
+		"HasIPv6PeerGraph":    hasIPv6PeerGraph,
+		"PeerGraphJSON":       peerGraphJSON,
+		"PeerGraphNodeCount":  peerGraphNodeCount,
+		"PeerGraphIncomplete": peerGraphIncomplete,
+		"PeerGraphCacheTTL":   peerGraphCacheTTL,
+		"EconomyScorePct":     economyScorePct,
+		"Generated":           cf.GeneratedAt.Format(time.RFC3339),
+		"LegendStatus":        statusLegend,
+		"LegendChecks":        checkLegend,
+		"LegendLocation":      locationLegend,
+		"ScoreLegend":         scoreLegend,
+		"DMARCRampLegend":     scoring.DMARCRampLegend(),
+		"RPKIRampLegend":      scoring.RPKIRampLegend(),
+		"Nonce":               httpserver.CSPNonce(r),
 	}
 	seoMerge(r, data, pageTitle, metaDesc, region.SiteName)
 	mergeOutagePageData(data)
@@ -772,6 +798,76 @@ func dmarcInspectorURL(domain string) string {
 	v := url.Values{}
 	v.Set("domain", domain)
 	return "https://dmarcian.com/dmarc-inspector/?" + v.Encode()
+}
+
+// enrichPeerGraphIPv6Routes copies current BGP table route counts onto graph nodes
+// and keeps edge family flags only when both ends announce that family.
+func enrichPeerGraphIPv6Routes(g *model.BGPHEIPv6PeerGraph, networks []model.BGPHENetworkRow) *model.BGPHEIPv6PeerGraph {
+	if g == nil || len(g.Nodes) == 0 {
+		return g
+	}
+	byASN := make(map[int]model.BGPHENetworkRow, len(networks))
+	for _, row := range networks {
+		if row.ASNNumber > 0 {
+			byASN[row.ASNNumber] = row
+		}
+	}
+	out := *g
+	out.Nodes = make([]model.BGPHEIPv6PeerNode, len(g.Nodes))
+	copy(out.Nodes, g.Nodes)
+	hasV4 := make(map[int]bool, len(out.Nodes))
+	hasV6 := make(map[int]bool, len(out.Nodes))
+	for i := range out.Nodes {
+		row, ok := byASN[out.Nodes[i].ASNNumber]
+		if !ok {
+			hasV4[out.Nodes[i].ASNNumber] = out.Nodes[i].RoutesV4 > 0
+			hasV6[out.Nodes[i].ASNNumber] = out.Nodes[i].HasIPv6Routes
+			continue
+		}
+		out.Nodes[i].RoutesV4 = row.RoutesV4
+		out.Nodes[i].RoutesV6 = row.RoutesV6
+		out.Nodes[i].HasIPv6Routes = !row.HERoutesNA && row.RoutesV6 > 0
+		hasV4[out.Nodes[i].ASNNumber] = !row.HERoutesNA && row.RoutesV4 > 0
+		hasV6[out.Nodes[i].ASNNumber] = out.Nodes[i].HasIPv6Routes
+	}
+	if len(g.Edges) == 0 {
+		return &out
+	}
+	filtered := make([]model.BGPHEIPv6PeerEdge, 0, len(g.Edges))
+	for _, e := range g.Edges {
+		// Older JSON edges had no family flags — treat as IPv6-only for back-compat.
+		v4, v6 := e.IPv4, e.IPv6
+		if !v4 && !v6 {
+			v6 = true
+		}
+		v4 = v4 && hasV4[e.A] && hasV4[e.B]
+		v6 = v6 && hasV6[e.A] && hasV6[e.B]
+		if !v4 && !v6 {
+			continue
+		}
+		filtered = append(filtered, model.BGPHEIPv6PeerEdge{A: e.A, B: e.B, IPv4: v4, IPv6: v6})
+	}
+	out.Edges = filtered
+	return &out
+}
+
+// prettyDurationLabel turns Go duration strings like "84h0m0s" into "84h".
+func prettyDurationLabel(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 {
+		return s
+	}
+	if d%time.Hour == 0 {
+		return fmt.Sprintf("%dh", int(d/time.Hour))
+	}
+	if d%time.Minute == 0 {
+		return fmt.Sprintf("%dm", int(d/time.Minute))
+	}
+	return d.String()
 }
 
 // dnsvizURL links to DNSViz DNSSEC analysis for the apex domain.

@@ -14,7 +14,7 @@ import (
 	"github.com/pacific-monitor/pacific-monitor/internal/model"
 )
 
-// FetchASNNetwork downloads https://bgp.he.net/AS{n} and returns announced prefix counts.
+// FetchASNNetwork downloads https://bgp.he.net/AS{n} and returns announced prefix counts and IPv6 peers.
 func FetchASNNetwork(ctx context.Context, asnNumber int, client *http.Client) (*ASNPageInfo, error) {
 	if asnNumber <= 0 {
 		return nil, fmt.Errorf("bgphe: invalid ASN %d", asnNumber)
@@ -59,12 +59,17 @@ func FetchASNNetwork(ctx context.Context, asnNumber int, client *http.Client) (*
 	return info, nil
 }
 
-// EnrichHERoutesFromASNPages fills RoutesV4/V6 for rows with HERoutesNA by scraping
-// each ASN's HE detail page (global announced prefixes). Source brackets in Name are kept.
-// pause spaces requests; use 0 for tests.
-func EnrichHERoutesFromASNPages(ctx context.Context, he *model.BGPHETable, client *http.Client, pause time.Duration) (filled int, errs []error) {
+// EnrichHERoutesFromASNPages fills RoutesV4/V6 for rows with HERoutesNA via the shared ASN cache.
+// pause spaces requests on cache miss; use 0 for tests. maxFetches 0 uses DefaultHEASNMaxFetchesPerPass.
+func EnrichHERoutesFromASNPages(ctx context.Context, he *model.BGPHETable, client *http.Client, cacheDir string, pause time.Duration, maxFetches int) (filled int, stats CacheStats, errs []error) {
 	if he == nil {
-		return 0, nil
+		return 0, stats, nil
+	}
+	opts := CacheOptions{
+		Dir:        cacheDir,
+		TTL:        HEASNCacheTTLFromEnv(),
+		Pause:      pause,
+		MaxFetches: maxFetches,
 	}
 	for i := range he.Networks {
 		row := &he.Networks[i]
@@ -73,39 +78,78 @@ func EnrichHERoutesFromASNPages(ctx context.Context, he *model.BGPHETable, clien
 		}
 		if err := ctx.Err(); err != nil {
 			errs = append(errs, err)
-			return filled, errs
+			return filled, stats, errs
 		}
-		info, err := FetchASNNetwork(ctx, row.ASNNumber, client)
+		rec, err := EnsureASNCache(ctx, row.ASNNumber, client, opts, &stats)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("AS%d: %w", row.ASNNumber, err))
-			if pause > 0 {
-				select {
-				case <-ctx.Done():
-					errs = append(errs, ctx.Err())
-					return filled, errs
-				case <-time.After(pause):
-				}
-			}
 			continue
 		}
-		row.RoutesV4 = info.RoutesV4
-		row.RoutesV6 = info.RoutesV6
-		row.HERoutesNA = false
-		row.HERoutesGlobal = true
-		if info.Name != "" {
-			row.Name = retainSourceBracket(row.Name, info.Name)
+		if rec == nil {
+			errs = append(errs, fmt.Errorf("AS%d: empty cache", row.ASNNumber))
+			continue
 		}
+		applyCacheRoutes(row, rec)
 		filled++
-		if pause > 0 {
-			select {
-			case <-ctx.Done():
-				errs = append(errs, ctx.Err())
-				return filled, errs
-			case <-time.After(pause):
-			}
-		}
 	}
-	return filled, errs
+	return filled, stats, errs
+}
+
+// EnsureASNCachesForNetworks ensures a cache record for every ASN in networks.
+// Returns records keyed by ASN number for ASNs that have a usable record.
+func EnsureASNCachesForNetworks(ctx context.Context, networks []model.BGPHENetworkRow, client *http.Client, opts CacheOptions, stats *CacheStats) (map[int]*ASNCacheRecord, error) {
+	opts = opts.withDefaults()
+	out := make(map[int]*ASNCacheRecord)
+	if stats == nil {
+		stats = &CacheStats{}
+	}
+	for _, row := range networks {
+		if row.ASNNumber <= 0 {
+			continue
+		}
+		if _, ok := out[row.ASNNumber]; ok {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return out, err
+		}
+		rec, err := EnsureASNCache(ctx, row.ASNNumber, client, opts, stats)
+		if err != nil || rec == nil {
+			continue
+		}
+		out[row.ASNNumber] = rec
+	}
+	return out, ctx.Err()
+}
+
+// ApplyCachedRoutesToTable fills HERoutesNA rows from cache records.
+func ApplyCachedRoutesToTable(he *model.BGPHETable, records map[int]*ASNCacheRecord) (filled int) {
+	if he == nil || len(records) == 0 {
+		return 0
+	}
+	for i := range he.Networks {
+		row := &he.Networks[i]
+		if !row.HERoutesNA || row.ASNNumber <= 0 {
+			continue
+		}
+		rec := records[row.ASNNumber]
+		if rec == nil {
+			continue
+		}
+		applyCacheRoutes(row, rec)
+		filled++
+	}
+	return filled
+}
+
+func applyCacheRoutes(row *model.BGPHENetworkRow, rec *ASNCacheRecord) {
+	row.RoutesV4 = rec.RoutesV4
+	row.RoutesV6 = rec.RoutesV6
+	row.HERoutesNA = false
+	row.HERoutesGlobal = true
+	if rec.Name != "" {
+		row.Name = retainSourceBracket(row.Name, rec.Name)
+	}
 }
 
 // retainSourceBracket keeps an existing " (… only)" suffix while replacing the base name.

@@ -37,6 +37,8 @@ Open **`https://127.0.0.1:8082/`** (accept the browser warning for the self-sign
 ./scripts/start_collector.sh caribbean -run-once -country=JM
 ```
 
+**Local timeouts:** `./scripts/start_collector.sh` applies shorter measurement defaults when unset (`DNS_TIMEOUT=3s`, `HTTP_CLIENT_TIMEOUT=5s`, `SMTP_TIMEOUT=3s`, `CHECK_DOMAIN_DEADLINE=45s`) so slow/unreachable SMTP and HTTPS fail faster during development. Override any of these in the environment or `.env.local`. **Production** (systemd) should leave them unset so `internal/checks` defaults remain **5s / 15s / 10s / 120s**.
+
 ### Run collector
 
 **Foreground, one full pass then exit** (all economies that have `config/domains/{ISO}.yaml`):
@@ -75,9 +77,18 @@ Use two terminals for **web + collector** during integration testing.
 
 Each economy pass downloads the public **Hurricane Electric** country networks HTML (`bgp.he.net/country/{ISO2}`), scrapes per-ASN **IPv6 preferred** from **APNIC Labs** (`stats.labs.apnic.net/ipv6/{ISO2}` — the `drawTable()` ASN list; **country-scoped**), merges both into **`bgp_he_net`** on `data/countries/{ISO2}.json`, and the country page renders the combined table above the domain results when rows exist. APNIC-only ASNs are named with **“(APNIC Labs only)”**. Rows still missing HE routes (APNIC-only or Atlas-only) then get **Prefixes Announced (v4/v6)** from each ASN’s HE page (`bgp.he.net/AS{n}`), paced politely, stored with **`he_routes_global: true`** and shown as **global** in the UI (worldwide counts, not country-scoped).
 
-For a fast integration check use **Tokelau (`-country=TK`)**: two APNIC ASNs and three domains in config.
+The same HE ASN pages also supply **IPv4/IPv6 peers** (`#table_peers4` / `#table_peers6`). Per-ASN route + peer snapshots are stored under **`DATA_DIR/cache/he_asn/AS{n}.json`** (atomic write, TTL default **84h** via **`COLLECTOR_HE_ASN_CACHE_TTL`**) so shared ASNs (e.g. Starlink) are not re-fetched for every economy. The collector projects **`bgp_he_net.ipv6_peer_graph`**: nodes = ASNs on that economy’s list; edges = HE-visible peers **among that list only**, tagged IPv4 and/or IPv6, and only when both ends announce routes in that family. Country pages show a secondary SVG (green = IPv6, red = IPv4) + accessible peer-pair list under the BGP table. This is **routing visibility**, not interconnect health or score input.
 
-Set **`COLLECTOR_SKIP_HE_BGP=1`** (see `.env.example`) to skip outbound HE requests and leave the previous HE snapshot in JSON (ops kill switch). Per-ASN APNIC stats are skipped when `exclude_apnic` is set on an economy.
+Ops (see `.env.example`):
+
+| Variable | Role |
+|----------|------|
+| **`COLLECTOR_SKIP_HE_BGP=1`** | Kill switch; no new HE traffic; keep previous `bgp_he_net` (including peer graph) |
+| **`COLLECTOR_SKIP_HE_PEER_GRAPH=1`** | Skip peer-graph build only; route enrich may still use the ASN cache |
+| **`COLLECTOR_HE_ASN_CACHE_TTL`** | Default **84h** — reuse `cache/he_asn` records while fresh |
+| **`COLLECTOR_HE_ASN_MAX_FETCHES_PER_PASS`** | Default **40** — cap new HE ASN GETs per economy; mark graph incomplete when hit |
+
+For a fast integration check use **Tokelau (`-country=TK`)**: two APNIC ASNs and three domains in config. Per-ASN APNIC stats are skipped when `exclude_apnic` is set on an economy.
 
 ### RIPE Atlas probe census
 

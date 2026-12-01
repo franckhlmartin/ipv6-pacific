@@ -103,6 +103,41 @@ type BGPHETable struct {
 	APNICStatsSourceURL string            `json:"apnic_stats_source_url,omitempty"`
 	APNICStatsFetchedAt time.Time         `json:"apnic_stats_fetched_at,omitempty"`
 	Networks            []BGPHENetworkRow `json:"networks"`
+	// IPv6PeerGraph is HE-visible IPv6 peering among Networks only (optional).
+	IPv6PeerGraph *BGPHEIPv6PeerGraph `json:"ipv6_peer_graph,omitempty"`
+}
+
+// BGPHEIPv6PeerGraph is an undirected subgraph of HE IPv6 peers restricted to this economy's ASN list.
+type BGPHEIPv6PeerGraph struct {
+	BuiltAt     time.Time           `json:"built_at"`
+	Source      string              `json:"source"`
+	CacheTTL    string              `json:"cache_ttl,omitempty"`
+	Incomplete  bool                `json:"incomplete,omitempty"`
+	CacheHits   int                 `json:"cache_hits,omitempty"`
+	FetchErrors int                 `json:"fetch_errors,omitempty"`
+	Nodes       []BGPHEIPv6PeerNode `json:"nodes"`
+	Edges       []BGPHEIPv6PeerEdge `json:"edges"`
+}
+
+// BGPHEIPv6PeerNode is one ASN in the country-local peer graph.
+type BGPHEIPv6PeerNode struct {
+	ASN           string `json:"asn"`
+	ASNNumber     int    `json:"asn_number"`
+	Name          string `json:"name"`
+	PeersV4Total  int    `json:"peers_v4_total"` // global HE IPv4 peer count
+	PeersV6Total  int    `json:"peers_v6_total"` // global HE IPv6 peer count
+	RoutesV4      int    `json:"routes_v4"`
+	RoutesV6      int    `json:"routes_v6"`
+	HasIPv6Routes bool   `json:"has_ipv6_routes"` // RoutesV6 > 0 (same green/red cue as BGP table)
+}
+
+// BGPHEIPv6PeerEdge is an undirected HE-visible peer link (A < B).
+// IPv4 / IPv6 flags may both be set when HE observes peering in both families.
+type BGPHEIPv6PeerEdge struct {
+	A    int  `json:"a"`
+	B    int  `json:"b"`
+	IPv4 bool `json:"ipv4,omitempty"`
+	IPv6 bool `json:"ipv6,omitempty"`
 }
 
 // BGPHENetworkRow is one ASN in the merged BGP / APNIC table.
