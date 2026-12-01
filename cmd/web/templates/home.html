@@ -13,7 +13,7 @@
   <header class="site-header">
     <div class="site-header__lead">
       <h1>{{.Title}}</h1>
-      <p class="meta">Estimates based on NIST-style DNS / Mail / Web checks and APNIC Labs IPv6 capability data. Not a compliance certification.</p>
+      <p class="meta">Estimates based on NIST-style DNS / Mail / Web checks and APNIC Labs IPv6 capability data, with a RIPE Atlas probe census. Not a compliance certification.</p>
       <p class="meta">Index generated: {{.Generated}}</p>
     </div>
     <div class="site-header__conn">
@@ -40,7 +40,8 @@
 
     <section class="economies-section">
       <h2>Economies</h2>
-      <p class="meta economies-contrib">Want to suggest a new domain? Submit a pull request for those files in <a href="https://github.com/franckhlmartin/ipv6-pacific/tree/main/config/domains"><code>config/domains</code></a>.</p>
+      <p class="meta economies-contrib">Want to suggest a new domain? Submit a pull request for those files in <a href="https://github.com/franckhlmartin/ipv6-pacific/tree/main/config/domains"><code>config/domains</code></a>.
+        Help measurement coverage: <a href="https://atlas.ripe.net/docs/getting-started/become-a-host/" target="_blank" rel="noopener">How to host an Atlas probe</a>.</p>
       {{if .Index.Countries}}
       <div class="economies-table-wrap">
         <table class="economies-table" id="economies-table">
@@ -52,6 +53,9 @@
               </th>
               <th scope="col" class="col-num" data-sort-col="domains" aria-sort="none">
                 <button type="button" class="economies-sort-btn" data-sort-col="domains">Domains</button>
+              </th>
+              <th scope="col" class="col-num" data-sort-col="atlas" aria-sort="none">
+                <button type="button" class="economies-sort-btn" data-sort-col="atlas" title="Connected RIPE Atlas probes">Atlas</button>
               </th>
               <th scope="col" class="col-num economies-th-pct" data-sort-col="deploy" aria-sort="none">
                 <button type="button" class="economies-sort-btn" data-sort-col="deploy" title="Mean RowScore / 4">Deploy %</button>
@@ -66,10 +70,12 @@
             <tr
               data-sort-name="{{.Name}}"
               data-sort-domains="{{.DomainCount}}"
+              data-sort-atlas="{{if .RipeAtlas}}{{.RipeAtlas.Connected}}{{end}}"
               data-sort-deploy="{{printf "%.6f" .DeploymentScorePct}}"
               data-sort-apnic="{{if .APNICLabs}}{{printf "%.6f" .APNICLabs.PreferredPct}}{{end}}">
               <td><a href="/country/{{.ISO2}}">{{.Name}}</a> <span class="economies-iso">({{.ISO2}})</span></td>
               <td class="col-num">{{.DomainCount}}</td>
+              <td class="col-num">{{if .RipeAtlas}}<a href="/country/{{.ISO2}}#atlas-heading" title="{{.RipeAtlas.Connected}} connected of {{.RipeAtlas.Total}}">{{.RipeAtlas.Connected}}</a>{{else}}—{{end}}</td>
               <td class="col-num economies-pct" data-pct="{{if gt .DomainCount 0}}{{printf "%.6f" .DeploymentScorePct}}{{end}}">{{if gt .DomainCount 0}}{{printf "%.1f" .DeploymentScorePct}}%{{else}}—{{end}}</td>
               <td class="col-num economies-pct" data-pct="{{if .APNICLabs}}{{printf "%.6f" .APNICLabs.PreferredPct}}{{end}}">{{if .APNICLabs}}{{printf "%.2f" .APNICLabs.PreferredPct}}%{{else}}—{{end}}</td>
             </tr>

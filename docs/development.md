@@ -73,11 +73,29 @@ Use two terminals for **web + collector** during integration testing.
 
 ### Hurricane Electric BGP + APNIC per-ASN table
 
-Each economy pass downloads the public **Hurricane Electric** country networks HTML (`bgp.he.net/country/{ISO2}`), scrapes per-ASN **IPv6 preferred** from **APNIC Labs** (`stats.labs.apnic.net/ipv6/{ISO2}` — the `drawTable()` ASN list), merges both into **`bgp_he_net`** on `data/countries/{ISO2}.json`, and the country page renders the combined table above the domain results when rows exist. APNIC-only ASNs show **N/A** for HE route columns.
+Each economy pass downloads the public **Hurricane Electric** country networks HTML (`bgp.he.net/country/{ISO2}`), scrapes per-ASN **IPv6 preferred** from **APNIC Labs** (`stats.labs.apnic.net/ipv6/{ISO2}` — the `drawTable()` ASN list; **country-scoped**), merges both into **`bgp_he_net`** on `data/countries/{ISO2}.json`, and the country page renders the combined table above the domain results when rows exist. APNIC-only ASNs are named with **“(APNIC Labs only)”**. Rows still missing HE routes (APNIC-only or Atlas-only) then get **Prefixes Announced (v4/v6)** from each ASN’s HE page (`bgp.he.net/AS{n}`), paced politely, stored with **`he_routes_global: true`** and shown as **global** in the UI (worldwide counts, not country-scoped).
 
 For a fast integration check use **Tokelau (`-country=TK`)**: two APNIC ASNs and three domains in config.
 
 Set **`COLLECTOR_SKIP_HE_BGP=1`** (see `.env.example`) to skip outbound HE requests and leave the previous HE snapshot in JSON (ops kill switch). Per-ASN APNIC stats are skipped when `exclude_apnic` is set on an economy.
+
+### RIPE Atlas probe census
+
+Each economy pass can fetch public probes for that ISO2 from **`https://atlas.ripe.net/api/v2/probes/?country_code={ISO2}`** (anonymous; no API key). Results land in top-level **`ripe_atlas`** on the country JSON (privacy-safe: id, status, ASNs, selected tags, aggregates — no addresses/geometry/descriptions). The index copies a compact summary (`connected`, `total`, `ipv6_works`) for the home **Atlas** column. Country pages show matching probe links in a BGP table **Atlas** column (with status markers). ASNs present only on Atlas probes are merged into **`bgp_he_net`** during collection (name ends with “RIPE Atlas only”), then get HE ASN-page route counts when possible, the same APNIC preferred overlay (when listed), and RIPEstat RPKI sampling as other rows. Probes with no ASN appear in a small table (id, status, description). Link: [How to host an Atlas probe](https://atlas.ripe.net/docs/getting-started/become-a-host/).
+
+Ops (see `.env.example`):
+
+| Variable | Role |
+|----------|------|
+| **`COLLECTOR_SKIP_ATLAS=1`** | Kill switch; keep previous `ripe_atlas` |
+| **`COLLECTOR_ATLAS_REFRESH_INTERVAL`** | Default **24h** — reuse previous snapshot when still fresh |
+| **`COLLECTOR_ATLAS_MIN_INTERVAL`** | Default **200ms** between Atlas HTTP calls |
+
+Volume: roughly one GET per economy per refresh (~22 Pacific / ~33 Caribbean). Pagination `next` URLs are re-allowlisted to `atlas.ripe.net` only.
+
+#### Future: Atlas measurements (Phase 2)
+
+User-defined traceroute/DNS measurements (in-region IPv6 reachability, hosting location, Starlink on path, regional interconnect) need a RIPE Atlas account, credits, and a create-measurement API key. Not implemented yet; prefer a small pilot once probe coverage exists.
 
 ## SEO and Open Graph
 
@@ -251,6 +269,7 @@ The **IPv4-unavailable page** sends `Retry-Over-IPv6-Recovery` when the IPv6 pro
 
 - **DMARC**: `_dmarc.{apex}` TXT per domain in `internal/checks/dmarc.go`; stored on `DomainResult.dmarc` (policy fields plus full `record` TXT when present); country table column uses 0–100% ramp (`internal/rampscore`). Country and domain pages link to dmarcian for policy inspection. Domain pages show the looked-up name (`_dmarc.{domain}`) and the raw TXT when available.
 - **RPKI**: RIPEstat `announced-prefixes` + `rpki-validation` per ASN after HE/APNIC merge (`internal/collector/rpki.go`); sampled prefix cap via `COLLECTOR_RPKI_MAX_PREFIXES_PER_ASN`. Row score / economy deployment score **unchanged** in v1.
+- **RIPE Atlas**: probe census in `ripe_atlas` (`internal/ripeatlas`); does **not** change deployment scores.
 - **Domain detail pages**: `GET /domain/{name}` (e.g. `/domain/ag.gov.fj`) shows per-check meaning, host/IP lists, probe outcomes, and improvement guidance. Country table domain cells link here (website link lives on the detail page). DNSSEC cells link to [DNSViz](https://dnsviz.net/) for chain analysis.
 - **Unknown domain requests**: valid hostname-shaped `/domain/{name}` misses log a journal line `domain_miss {"event":"domain_miss","domain":"…",…}` (at most once per domain per minute) so operators can see candidates for `config/domains`. Example tally: `journalctl -u ipv6-web@pacific --since today | grep 'domain_miss {' | sed 's/.*domain_miss //' | jq -r .domain | sort | uniq -c | sort -rn`.
 - **Collector v0.4 host detail**: optional `dns_hosts`, `mail_hosts`, `web_hosts` (plus legacy `web_host` / `web_probes`) on each `DomainResult` — NS/MX/web hostnames, A/AAAA, and probe tokens (`timeout` / `refused`, …). Web HTTPS probes remain family-level (not per-IP), but resolved addresses are stored. Older JSON without these fields still renders aggregates only. Compact table `Display` / `Class` / scoring are unchanged.

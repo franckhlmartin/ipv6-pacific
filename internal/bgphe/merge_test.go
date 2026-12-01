@@ -35,6 +35,9 @@ func TestMergeWithAPNICPreferred_tk(t *testing.T) {
 	if merged.Networks[0].ASN != "AS14593" || !merged.Networks[0].HERoutesNA {
 		t.Fatalf("row0 want APNIC-only Starlink first: %+v", merged.Networks[0])
 	}
+	if merged.Networks[0].Name != "Starlink (APNIC Labs only)" {
+		t.Fatalf("row0 name want APNIC Labs only bracket: %q", merged.Networks[0].Name)
+	}
 	if merged.Networks[0].IPv6PreferredPct != 88.89 {
 		t.Fatalf("row0 preferred: %v", merged.Networks[0].IPv6PreferredPct)
 	}
@@ -58,5 +61,8 @@ func TestMergeWithAPNICPreferred_apnicOnly(t *testing.T) {
 	merged := MergeWithAPNICPreferred(nil, apnic)
 	if len(merged.Networks) != 1 || !merged.Networks[0].HERoutesNA {
 		t.Fatalf("got %+v", merged.Networks)
+	}
+	if merged.Networks[0].Name != "Starlink (APNIC Labs only)" {
+		t.Fatalf("name: %q", merged.Networks[0].Name)
 	}
 }

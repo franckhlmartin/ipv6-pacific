@@ -39,15 +39,34 @@
     </section>
     {{end}}
 
+    <section class="atlas-banner" id="atlas-heading" aria-label="RIPE Atlas probe census">
+      {{if .Country.RipeAtlas}}
+      <strong>RIPE Atlas</strong>: {{.Country.RipeAtlas.Connected}} connected probe{{if ne .Country.RipeAtlas.Connected 1}}s{{end}}
+      ({{.Country.RipeAtlas.Total}} total){{if or (gt .Country.RipeAtlas.IPv4Works 0) (gt .Country.RipeAtlas.IPv6Works 0)}},
+      {{.Country.RipeAtlas.IPv4Works}} with working IPv4 / {{.Country.RipeAtlas.IPv6Works}} with working IPv6{{end}}{{if gt .Country.RipeAtlas.StarlinkConnected 0}}, {{.Country.RipeAtlas.StarlinkConnected}} on Starlink{{end}}.
+      Stack labels use Atlas <code>system-ipv4-works</code> / <code>system-ipv6-works</code> tags (or ASN fallback).
+      {{if eq .Country.RipeAtlas.Connected 0}}
+      No connected probes in this economy yet —
+      {{end}}
+      <a href="{{atlasBecomeHostURL}}" target="_blank" rel="noopener">How to host an Atlas probe</a>
+      · <a href="https://atlas.ripe.net/" target="_blank" rel="noopener">atlas.ripe.net</a>
+      {{else}}
+      <strong>RIPE Atlas</strong>: probe census not yet collected.
+      <a href="{{atlasBecomeHostURL}}" target="_blank" rel="noopener">How to host an Atlas probe</a>
+      {{end}}
+    </section>
+
     <section class="country-detail-section" aria-label="Economy technical detail">
 
       {{if .HasBGPHETable}}
       {{$he := .Country.BGPHurricaneElectric}}
+      {{$atlas := .Country.RipeAtlas}}
+      {{$networks := .BGPNetworks}}
       <h2 id="bgphe-heading">BGP networks (routing visibility)</h2>
-      <p class="meta bgphe-lead">Combines <strong>Hurricane Electric</strong> BGP route visibility with per-ASN <strong>IPv6 preferred</strong> from <a href="https://stats.labs.apnic.net/ipv6/{{.ISO}}" target="_blank" rel="noopener">APNIC Labs</a> for economy {{.ISO}}. Rows on HE are <strong>green</strong> only when IPv6 routes are announced; <strong>red</strong> when IPv4-only (even if APNIC shows some IPv6 preference). ASNs listed only by APNIC (HE columns <strong>N/A</strong>) are colored by IPv6 preferred and may not be connected to other ASNs in this economy.</p>
+      <p class="meta bgphe-lead">Combines <strong>Hurricane Electric</strong> BGP route visibility with per-ASN <strong>IPv6 preferred</strong> from <a href="https://stats.labs.apnic.net/ipv6/{{.ISO}}" target="_blank" rel="noopener">APNIC Labs</a> for economy {{.ISO}}. <strong>IPv6 pref. %</strong> is always <strong>country-scoped</strong> (APNIC’s economy page for {{.ISO}})—including Starlink and other ASNs that appear only on that list. Rows on the HE <em>country</em> listing are <strong>green</strong> only when IPv6 routes are announced; <strong>red</strong> when IPv4-only. ASNs listed only by APNIC are marked “APNIC Labs only”; ASNs seen only on <strong>RIPE Atlas</strong> probes are marked “RIPE Atlas only”. When an ASN is missing from the HE country listing, route counts are taken from its HE ASN page (<code>bgp.he.net/AS…</code>) and marked <strong>global</strong> (worldwide announced prefixes, not limited to this economy).</p>
       <div class="table-wrap">
         <table class="bgphe-table sortable-table" aria-labelledby="bgphe-heading">
-          <caption class="bgphe-caption">BGP and APNIC per-ASN data for {{.Name}} ({{.ISO}}).{{if $he.SourceURL}} <a href="{{$he.SourceURL}}" target="_blank" rel="noopener">Hurricane Electric</a>.{{end}}{{if $he.APNICStatsSourceURL}} <a href="{{$he.APNICStatsSourceURL}}" target="_blank" rel="noopener">APNIC Labs stats</a>.{{end}}</caption>
+          <caption class="bgphe-caption">BGP and APNIC per-ASN data for {{.Name}} ({{.ISO}}).{{if $he}}{{if $he.SourceURL}} <a href="{{$he.SourceURL}}" target="_blank" rel="noopener">Hurricane Electric</a>.{{end}}{{if $he.APNICStatsSourceURL}} <a href="{{$he.APNICStatsSourceURL}}" target="_blank" rel="noopener">APNIC Labs stats</a>.{{end}}{{end}}</caption>
           <thead>
             <tr>
               <th scope="col" class="sortable">
@@ -56,44 +75,50 @@
                 </button>
               </th>
               <th scope="col" class="sortable">
-                <button type="button" class="sort-trigger" data-sort-index="1" title="Sort by name (click again to reverse)">
+                <button type="button" class="sort-trigger" data-sort-index="1" data-sort-mode="number" title="Sort by RIPE Atlas probe count (click again to reverse)">
+                  <span class="sort-trigger__label">Atlas</span><span class="sort-indicator" aria-hidden="true"></span>
+                </button>
+              </th>
+              <th scope="col" class="sortable">
+                <button type="button" class="sort-trigger" data-sort-index="2" title="Sort by name (click again to reverse)">
                   <span class="sort-trigger__label">Name</span><span class="sort-indicator" aria-hidden="true"></span>
                 </button>
               </th>
               <th scope="col" class="sortable">
-                <button type="button" class="sort-trigger" data-sort-index="2" data-sort-mode="number" title="Sort by IPv6 preferred (click again to reverse)">
+                <button type="button" class="sort-trigger" data-sort-index="3" data-sort-mode="number" title="Sort by IPv6 preferred % (APNIC Labs, country-scoped for this economy)">
                   <span class="sort-trigger__label">IPv6 pref. %</span><span class="sort-indicator" aria-hidden="true"></span>
                 </button>
               </th>
               <th scope="col" class="sortable">
-                <button type="button" class="sort-trigger" data-sort-index="3" data-sort-mode="number" title="Sort by IPv4 routes (click again to reverse)">
+                <button type="button" class="sort-trigger" data-sort-index="4" data-sort-mode="number" title="Sort by IPv4 routes (HE country listing, or global ASN page when marked)">
                   <span class="sort-trigger__label">IPv4 routes</span><span class="sort-indicator" aria-hidden="true"></span>
                 </button>
               </th>
               <th scope="col" class="sortable">
-                <button type="button" class="sort-trigger" data-sort-index="4" data-sort-mode="number" title="Sort by IPv6 routes (click again to reverse)">
+                <button type="button" class="sort-trigger" data-sort-index="5" data-sort-mode="number" title="Sort by IPv6 routes (HE country listing, or global ASN page when marked)">
                   <span class="sort-trigger__label">IPv6 routes</span><span class="sort-indicator" aria-hidden="true"></span>
                 </button>
               </th>
               <th scope="col" class="sortable">
-                <button type="button" class="sort-trigger" data-sort-index="5" data-sort-mode="number" title="Sort by IPv6 visibility (click again to reverse)">
+                <button type="button" class="sort-trigger" data-sort-index="6" data-sort-mode="number" title="Sort by IPv6 visibility (HE country listing, or global ASN page when marked)">
                   <span class="sort-trigger__label">IPv6 routes?</span><span class="sort-indicator" aria-hidden="true"></span>
                 </button>
               </th>
               <th scope="col" class="sortable">
-                <button type="button" class="sort-trigger" data-sort-index="6" data-sort-mode="number" title="Sort by RPKI score (click again to reverse)">
+                <button type="button" class="sort-trigger" data-sort-index="7" data-sort-mode="number" title="Sort by RPKI score (click again to reverse)">
                   <span class="sort-trigger__label">RPKI %</span><span class="sort-indicator" aria-hidden="true"></span>
                 </button>
               </th>
               <th scope="col" class="sortable">
-                <button type="button" class="sort-trigger" data-sort-index="7" title="Sort by RPKI status (click again to reverse)">
+                <button type="button" class="sort-trigger" data-sort-index="8" title="Sort by RPKI status (click again to reverse)">
                   <span class="sort-trigger__label">RPKI status</span><span class="sort-indicator" aria-hidden="true"></span>
                 </button>
               </th>
             </tr>
           </thead>
           <tbody>
-            {{range $he.Networks}}
+            {{range $networks}}
+            {{$probes := atlasProbesForASN $atlas .ASNNumber}}
             <tr class="bgphe-row {{bgpheRowClass .}}" aria-label="{{bgpheRowAria .}}">
               <td data-sort-value="{{.ASNNumber}}">
                 {{if .HERoutesNA}}
@@ -102,23 +127,92 @@
                 <a href="https://bgp.he.net/{{.ASN}}" target="_blank" rel="noopener">{{.ASN}}</a>
                 {{end}}
               </td>
+              <td class="col-atlas-probes" data-sort-value="{{len $probes}}">
+                {{if $probes}}
+                {{range $i, $p := $probes}}{{if $i}}, {{end}}<span class="atlas-probe-entry"><a href="{{atlasProbeURL $p.ID}}" target="_blank" rel="noopener">#{{$p.ID}}</a><span class="atlas-status" title="{{atlasStatusTitle $p}}" aria-label="{{atlasStatusTitle $p}}">{{atlasStatusEmoji $p.Status}}</span> <span class="atlas-stack" title="{{atlasStackTitle $p}}">{{atlasStackLabel $p}}</span></span>{{end}}
+                {{else}}—{{end}}
+              </td>
               <td>{{.Name}}</td>
-              <td data-sort-value="{{printf "%.6f" .IPv6PreferredPct}}">{{printf "%.2f" .IPv6PreferredPct}}%</td>
-              <td data-sort-value="{{if .HERoutesNA}}-1{{else}}{{.RoutesV4}}{{end}}">{{if .HERoutesNA}}N/A{{else}}{{.RoutesV4}}{{end}}</td>
-              <td data-sort-value="{{if .HERoutesNA}}-1{{else}}{{.RoutesV6}}{{end}}">{{if .HERoutesNA}}N/A{{else}}{{.RoutesV6}}{{end}}</td>
-              <td data-sort-value="{{if .HERoutesNA}}-1{{else}}{{if gt .RoutesV6 0}}1{{else}}0{{end}}{{end}}">{{if .HERoutesNA}}N/A{{else}}{{if gt .RoutesV6 0}}Yes{{else}}No{{end}}{{end}}</td>
+              <td data-sort-value="{{printf "%.6f" .IPv6PreferredPct}}" title="APNIC Labs IPv6 preferred for economy {{$.ISO}} (country-scoped)">{{printf "%.2f" .IPv6PreferredPct}}%</td>
+              <td data-sort-value="{{if .HERoutesNA}}-1{{else}}{{.RoutesV4}}{{end}}"{{if .HERoutesGlobal}} title="Global HE ASN page (worldwide announced prefixes, not country-scoped)"{{end}}>{{if .HERoutesNA}}N/A{{else}}{{.RoutesV4}}{{if .HERoutesGlobal}} <abbr class="scope-global" title="Global HE ASN page (worldwide announced prefixes, not country-scoped)">global</abbr>{{end}}{{end}}</td>
+              <td data-sort-value="{{if .HERoutesNA}}-1{{else}}{{.RoutesV6}}{{end}}"{{if .HERoutesGlobal}} title="Global HE ASN page (worldwide announced prefixes, not country-scoped)"{{end}}>{{if .HERoutesNA}}N/A{{else}}{{.RoutesV6}}{{if .HERoutesGlobal}} <abbr class="scope-global" title="Global HE ASN page (worldwide announced prefixes, not country-scoped)">global</abbr>{{end}}{{end}}</td>
+              <td data-sort-value="{{if .HERoutesNA}}-1{{else}}{{if gt .RoutesV6 0}}1{{else}}0{{end}}{{end}}"{{if .HERoutesGlobal}} title="Global HE ASN page (worldwide announced prefixes, not country-scoped)"{{end}}>{{if .HERoutesNA}}N/A{{else}}{{if gt .RoutesV6 0}}Yes{{else}}No{{end}}{{if .HERoutesGlobal}} <abbr class="scope-global" title="Global HE ASN page (worldwide announced prefixes, not country-scoped)">global</abbr>{{end}}{{end}}</td>
               <td class="col-rpki-pct" data-pct="{{rpkiPctAttr .}}" data-sort-value="{{if rpkiPctAttr .}}{{printf "%.6f" (rpkiDisplayPct .)}}{{else}}-1{{end}}" title="{{if not .RPKICheckedAt.IsZero}}RPKI sampled {{.RPKICheckedAt.Format "2006-01-02 15:04"}} UTC{{end}}">{{if rpkiPctAttr .}}{{printf "%.0f" (rpkiDisplayPct .)}}%{{else}}—{{end}}</td>
-              <td class="col-rpki-status" data-sort-value="{{rpkiStatusText .}}"><a href="{{rpkiStatURL .}}" target="_blank" rel="noopener">{{rpkiStatusText .}}</a></td>
+              <td class="col-rpki-status" data-sort-value="{{rpkiStatusText .}}">
+                {{if .RPKIError}}
+                <button type="button" class="rpki-error-btn" aria-haspopup="dialog" aria-controls="rpki-error-dialog"
+                  data-rpki-asn="{{.ASN}}" data-rpki-stat-url="{{rpkiStatURL .}}" data-rpki-error="{{.RPKIError}}">error</button>
+                {{else}}
+                <a href="{{rpkiStatURL .}}" target="_blank" rel="noopener">{{rpkiStatusText .}}</a>
+                {{end}}
+              </td>
             </tr>
             {{end}}
           </tbody>
         </table>
       </div>
+      {{if .AtlasOrphans}}
+      <div class="atlas-orphans-wrap">
+        <p class="meta atlas-orphans-lead">Atlas probes with no ASN (cannot join the BGP table):</p>
+        <table class="atlas-orphans-table">
+          <thead>
+            <tr>
+              <th scope="col">Probe</th>
+              <th scope="col">Status</th>
+              <th scope="col">Stack</th>
+              <th scope="col">Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .AtlasOrphans}}
+            <tr>
+              <td><a href="{{atlasProbeURL .ID}}" target="_blank" rel="noopener">#{{.ID}}</a><span class="atlas-status" title="{{atlasStatusTitle .}}" aria-label="{{atlasStatusTitle .}}">{{atlasStatusEmoji .Status}}</span></td>
+              <td>{{if .Status}}{{.Status}}{{else}}—{{end}}</td>
+              <td><span class="atlas-stack" title="{{atlasStackTitle .}}">{{atlasStackLabel .}}</span></td>
+              <td>{{if .Description}}{{.Description}}{{else}}—{{end}}</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{end}}
       <p class="meta bgphe-foot">
-        {{if $he.SourceURL}}Hurricane Electric snapshot {{$he.FetchedAt.Format "2006-01-02 15:04"}} UTC (<a href="{{$he.SourceURL}}" target="_blank" rel="noopener">bgp.he.net</a>).{{end}}
-        {{if $he.APNICStatsSourceURL}} APNIC Labs per-ASN snapshot {{$he.APNICStatsFetchedAt.Format "2006-01-02 15:04"}} UTC (<a href="{{$he.APNICStatsSourceURL}}" target="_blank" rel="noopener">stats.labs.apnic.net</a>).{{end}}
-        RPKI columns use <a href="https://stat.ripe.net/docs/data-api/api-endpoints/rpki-validation" target="_blank" rel="noopener">RIPEstat</a> on a sample of announced prefixes (not exhaustive ROA coverage).
+        {{- if $he -}}
+        {{- if $he.SourceURL -}}Hurricane Electric snapshot {{$he.FetchedAt.Format "2006-01-02 15:04"}} UTC (<a href="{{$he.SourceURL}}" target="_blank" rel="noopener">bgp.he.net</a> country listing).{{end}}
+        {{- if $he.APNICStatsSourceURL -}}<br>APNIC Labs per-ASN snapshot {{$he.APNICStatsFetchedAt.Format "2006-01-02 15:04"}} UTC (<a href="{{$he.APNICStatsSourceURL}}" target="_blank" rel="noopener">stats.labs.apnic.net</a>) — <strong>IPv6 pref. %</strong> is country-scoped for {{.ISO}}.{{end}}
+        {{- end}}
+        <br>Route counts marked <abbr class="scope-global" title="Worldwide announced prefixes from bgp.he.net/AS…">global</abbr> come from the ASN’s HE page (not the country listing).
+        <br>RPKI columns use <a href="https://stat.ripe.net/docs/data-api/api-endpoints/rpki-validation" target="_blank" rel="noopener">RIPEstat</a> on a sample of announced prefixes (not exhaustive ROA coverage).
+        {{- if $atlas -}}
+        <br>RIPE Atlas census {{$atlas.FetchedAt.Format "2006-01-02 15:04"}} UTC (<a href="https://atlas.ripe.net/" target="_blank" rel="noopener">atlas.ripe.net</a>).
+        Probe markers: 🟢 connected · 🟠 disconnected · ⚫ abandoned · ⬛ written off · ⚪ never connected.
+        Stack: v4 / v6 / v4+v6 from Atlas works tags (? = ASN/capable fallback).
+        {{- end}}
       </p>
+      {{else if .AtlasOrphans}}
+      <div class="atlas-orphans-wrap">
+        <p class="meta atlas-orphans-lead">Atlas probes with no ASN:</p>
+        <table class="atlas-orphans-table">
+          <thead>
+            <tr>
+              <th scope="col">Probe</th>
+              <th scope="col">Status</th>
+              <th scope="col">Stack</th>
+              <th scope="col">Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .AtlasOrphans}}
+            <tr>
+              <td><a href="{{atlasProbeURL .ID}}" target="_blank" rel="noopener">#{{.ID}}</a><span class="atlas-status" title="{{atlasStatusTitle .}}" aria-label="{{atlasStatusTitle .}}">{{atlasStatusEmoji .Status}}</span></td>
+              <td>{{if .Status}}{{.Status}}{{else}}—{{end}}</td>
+              <td><span class="atlas-stack" title="{{atlasStackTitle .}}">{{atlasStackLabel .}}</span></td>
+              <td>{{if .Description}}{{.Description}}{{else}}—{{end}}</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
       {{end}}
 
       <h2 id="domain-detail-heading">Detailed IPv6 &amp; DNSSEC Service Interface Statistics</h2>
@@ -245,6 +339,13 @@
         <li class="legend-list__item"><span>{{.Label}}:</span> <span>{{.ScoreRange}} — {{.Description}}</span></li>
         {{end}}
       </ul>
+
+      <h3>BGP table scope</h3>
+      <ul class="legend-list">
+        <li class="legend-list__item"><span>IPv6 pref. %:</span> <span>Country-scoped — APNIC Labs economy page for this ISO2 (e.g. Starlink preference among measurements in this economy).</span></li>
+        <li class="legend-list__item"><span>IPv4/IPv6 routes (unmarked):</span> <span>From the HE country listing for this economy.</span></li>
+        <li class="legend-list__item"><span>Routes marked <abbr class="scope-global" title="Worldwide announced prefixes">global</abbr>:</span> <span>From the ASN’s HE page (<code>bgp.he.net/AS…</code>) — worldwide announced prefixes, not limited to this economy.</span></li>
+      </ul>
     </section>
   </main>
 
@@ -252,10 +353,23 @@
 
   {{template "connStatusDialog" .}}
 
+  {{if .HasBGPHETable}}
+  <dialog id="rpki-error-dialog" class="detail-dialog" aria-labelledby="rpki-error-dialog-title">
+    <div class="detail-dialog__inner">
+      <h2 id="rpki-error-dialog-title" class="detail-dialog__title">RPKI check error</h2>
+      <p class="detail-dialog__meta"><span id="rpki-error-dialog-asn"></span>
+        · <a id="rpki-error-dialog-stat" href="https://stat.ripe.net/" target="_blank" rel="noopener">Open in RIPEstat</a></p>
+      <pre id="rpki-error-dialog-body" class="detail-dialog__pre"></pre>
+      <button type="button" class="detail-dialog__close" data-rpki-error-close>Close</button>
+    </div>
+  </dialog>
+  {{end}}
+
   <script src="/static/js/pct-color-ramp.js"></script>
   <script src="/static/js/country-summary-strip.js"></script>
   {{if or .HasResults .HasBGPHETable}}<script src="/static/js/country-table-ramp.js"></script>{{end}}
   {{if or .HasResults .HasBGPHETable}}<script src="/static/js/table-sort.js"></script>{{end}}
+  {{if .HasBGPHETable}}<script src="/static/js/rpki-error-dialog.js"></script>{{end}}
   <script nonce="{{.Nonce}}">
     window.__PROBE_V4__ = {{if .ProbeV4}}"{{.ProbeV4}}"{{else}}""{{end}};
     window.__PROBE_V6__ = {{if .ProbeV6}}"{{.ProbeV6}}"{{else}}""{{end}};

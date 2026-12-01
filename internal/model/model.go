@@ -3,7 +3,7 @@ package model
 import "time"
 
 // CollectorVersion is embedded in generated JSON for traceability.
-const CollectorVersion = "0.4.0"
+const CollectorVersion = "0.5.1"
 
 // DeployClass matches UI color semantics (orange / blue / green).
 type DeployClass string
@@ -24,14 +24,15 @@ type Index struct {
 
 // IndexCountry summarizes one economy for the map and listing APIs.
 type IndexCountry struct {
-	ISO2               string            `json:"iso2"`
-	Name               string            `json:"name"`
-	DomainCount        int               `json:"domain_count"`
-	Summary            DeploymentSummary `json:"summary"`
-	DeploymentScorePct float64           `json:"deployment_score_pct"` // mean RowScore / 4 · 100 (0–100); comparable across economies
-	Centroid           []float64         `json:"centroid,omitempty"`   // [lon, lat] for GeoJSON/map
-	APNICLabs          *APNICSnapshot    `json:"apnic_labs,omitempty"`
-	LastCollected      *time.Time        `json:"last_collected,omitempty"`
+	ISO2               string                 `json:"iso2"`
+	Name               string                 `json:"name"`
+	DomainCount        int                    `json:"domain_count"`
+	Summary            DeploymentSummary      `json:"summary"`
+	DeploymentScorePct float64                `json:"deployment_score_pct"` // mean RowScore / 4 · 100 (0–100); comparable across economies
+	Centroid           []float64              `json:"centroid,omitempty"`   // [lon, lat] for GeoJSON/map
+	APNICLabs          *APNICSnapshot         `json:"apnic_labs,omitempty"`
+	RipeAtlas          *RipeAtlasIndexSummary `json:"ripe_atlas,omitempty"` // compact probe census for home table
+	LastCollected      *time.Time             `json:"last_collected,omitempty"`
 }
 
 // DeploymentSummary rolls up domain deployment classes for counters on /country header.
@@ -47,13 +48,52 @@ type DeploymentSummary struct {
 
 // CountryFile is data/countries/{ISO2}.json.
 type CountryFile struct {
-	ISO2                 string         `json:"iso2"`
-	Name                 string         `json:"name"`
-	GeneratedAt          time.Time      `json:"generated_at"` // UTC wall time when this file was last written
-	CollectorVersion     string         `json:"collector_version"`
-	Domains              []DomainResult `json:"domains"`
-	APNICLabs            *APNICSnapshot `json:"apnic_labs,omitempty"`
-	BGPHurricaneElectric *BGPHETable    `json:"bgp_he_net,omitempty"` // Hurricane Electric country BGP listing (scraped)
+	ISO2                 string             `json:"iso2"`
+	Name                 string             `json:"name"`
+	GeneratedAt          time.Time          `json:"generated_at"` // UTC wall time when this file was last written
+	CollectorVersion     string             `json:"collector_version"`
+	Domains              []DomainResult     `json:"domains"`
+	APNICLabs            *APNICSnapshot     `json:"apnic_labs,omitempty"`
+	BGPHurricaneElectric *BGPHETable        `json:"bgp_he_net,omitempty"` // Hurricane Electric country BGP listing (scraped)
+	RipeAtlas            *RipeAtlasSnapshot `json:"ripe_atlas,omitempty"` // RIPE Atlas probe census (privacy-safe)
+}
+
+// RipeAtlasIndexSummary is the compact probe census copied into index.json for the home table.
+type RipeAtlasIndexSummary struct {
+	Connected int       `json:"connected"`
+	Total     int       `json:"total"`
+	IPv4Works int       `json:"ipv4_works"`
+	IPv6Works int       `json:"ipv6_works"`
+	FetchedAt time.Time `json:"fetched_at"`
+}
+
+// RipeAtlasSnapshot is a privacy-safe RIPE Atlas probe census for one economy.
+type RipeAtlasSnapshot struct {
+	SourceURL         string           `json:"source_url"`
+	FetchedAt         time.Time        `json:"fetched_at"`
+	Total             int              `json:"total"`
+	Connected         int              `json:"connected"`
+	IPv4Capable       int              `json:"ipv4_capable"`
+	IPv4Works         int              `json:"ipv4_works"`
+	IPv6Capable       int              `json:"ipv6_capable"`
+	IPv6Works         int              `json:"ipv6_works"`
+	StarlinkConnected int              `json:"starlink_connected"`
+	SatelliteTagged   int              `json:"satellite_tagged"`
+	Anchors           int              `json:"anchors"`
+	Probes            []RipeAtlasProbe `json:"probes,omitempty"`
+}
+
+// RipeAtlasProbe is a short public summary; never store addresses or geometry.
+// Description is the public Atlas host label (may be empty); used for Atlas-only ASN rows / no-ASN table.
+type RipeAtlasProbe struct {
+	ID          int        `json:"id"`
+	Status      string     `json:"status"`                 // Connected, Disconnected, Abandoned, Never Connected, Written Off, …
+	StatusSince *time.Time `json:"status_since,omitempty"` // when status last changed (from Atlas)
+	Description string     `json:"description,omitempty"`  // public Atlas description (truncated)
+	ASNv4       int        `json:"asn_v4,omitempty"`
+	ASNv6       int        `json:"asn_v6,omitempty"`
+	Tags        []string   `json:"tags,omitempty"` // selected slugs only
+	IsAnchor    bool       `json:"is_anchor,omitempty"`
 }
 
 // BGPHETable is a merged snapshot: HE country BGP listing plus APNIC Labs per-ASN IPv6 preference.
@@ -72,9 +112,12 @@ type BGPHENetworkRow struct {
 	Name             string  `json:"name"`
 	RoutesV4         int     `json:"routes_v4"`
 	RoutesV6         int     `json:"routes_v6"`
-	IPv6PreferredPct float64 `json:"ipv6preferred"` // APNIC Labs IPv6 preferred % (30-day smoothed)
+	IPv6PreferredPct float64 `json:"ipv6preferred"` // APNIC Labs IPv6 preferred % for this economy (country-scoped)
 	HERoutesNA       bool    `json:"he_routes_na,omitempty"`
-	APNICSamples     int     `json:"apnic_samples,omitempty"`
+	// HERoutesGlobal is true when RoutesV4/V6 came from bgp.he.net/AS{n} (worldwide announced
+	// prefixes) rather than the HE country listing. IPv6PreferredPct remains country-scoped.
+	HERoutesGlobal bool `json:"he_routes_global,omitempty"`
+	APNICSamples   int  `json:"apnic_samples,omitempty"`
 	// RPKI (RIPEstat sampled prefix validation)
 	RPKICheckedPrefixes int       `json:"rpki_checked_prefixes,omitempty"`
 	RPKIValid           int       `json:"rpki_valid,omitempty"`

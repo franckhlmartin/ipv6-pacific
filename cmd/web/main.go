@@ -28,6 +28,7 @@ import (
 	"github.com/pacific-monitor/pacific-monitor/internal/ogmap"
 	"github.com/pacific-monitor/pacific-monitor/internal/probeurls"
 	"github.com/pacific-monitor/pacific-monitor/internal/rampscore"
+	"github.com/pacific-monitor/pacific-monitor/internal/ripeatlas"
 	"github.com/pacific-monitor/pacific-monitor/internal/scoring"
 	"github.com/pacific-monitor/pacific-monitor/internal/siteurl"
 	"github.com/pacific-monitor/pacific-monitor/internal/summary"
@@ -89,22 +90,31 @@ func main() {
 		region.ID, dataDir, addr, strings.TrimSpace(os.Getenv("PUBLIC_SITE_URL")), region.SiteName, showEEZMap)
 
 	tmpl, err := template.New("").Funcs(template.FuncMap{
-		"rowScore":          scoring.RowScore,
-		"dnssecCellClass":   scoring.DNSSECCellClass,
-		"bgpheRowClass":     bgphe.RowClass,
-		"bgpheRowAria":      bgphe.RowAriaLabel,
-		"dmarcPctAttr":      dmarcPctAttr,
-		"dmarcInspectorURL": dmarcInspectorURL,
-		"dnsvizURL":         dnsvizURL,
-		"rpkiPctAttr":       rpkiPctAttr,
-		"rpkiDisplayPct":    rpkiDisplayPct,
-		"rpkiStatURL":       rpkiStatURL,
-		"rpkiStatusText":    rpkiStatusText,
-		"joinStrings":       strings.Join,
-		"checkAdvice":       checkAdviceFor,
-		"replaceAll":        strings.ReplaceAll,
-		"deployClassLabel":  deployClassLabel,
-		"dnssecStateLabel":  dnssecStateLabel,
+		"rowScore":           scoring.RowScore,
+		"dnssecCellClass":    scoring.DNSSECCellClass,
+		"bgpheRowClass":      bgphe.RowClass,
+		"bgpheRowAria":       bgphe.RowAriaLabel,
+		"dmarcPctAttr":       dmarcPctAttr,
+		"dmarcInspectorURL":  dmarcInspectorURL,
+		"dnsvizURL":          dnsvizURL,
+		"rpkiPctAttr":        rpkiPctAttr,
+		"rpkiDisplayPct":     rpkiDisplayPct,
+		"rpkiStatURL":        rpkiStatURL,
+		"rpkiStatusText":     rpkiStatusText,
+		"rpkiStatusTitle":    rpkiStatusTitle,
+		"atlasProbesForASN":  ripeatlas.ProbesForASN,
+		"atlasOrphanProbes":  ripeatlas.OrphanProbes,
+		"atlasProbeURL":      ripeatlas.ProbeURL,
+		"atlasStatusEmoji":   ripeatlas.StatusEmoji,
+		"atlasStatusTitle":   ripeatlas.StatusTitle,
+		"atlasStackLabel":    ripeatlas.ProbeStackLabel,
+		"atlasStackTitle":    ripeatlas.ProbeStackTitle,
+		"atlasBecomeHostURL": func() string { return ripeatlas.BecomeHostURL },
+		"joinStrings":        strings.Join,
+		"checkAdvice":        checkAdviceFor,
+		"replaceAll":         strings.ReplaceAll,
+		"deployClassLabel":   deployClassLabel,
+		"dnssecStateLabel":   dnssecStateLabel,
 	}).ParseFS(templateFS, "templates/*.html", "templates/partials/*.html")
 	if err != nil {
 		log.Fatal(err)
@@ -525,7 +535,9 @@ func countryPage(tmpl *template.Template, w http.ResponseWriter, r *http.Request
 	statusLegend := checks.CountryLegendStatusItems()
 	locationLegend := checks.CountryLegendLocationItems()
 	scoreLegend := scoring.CountryScoreLegend()
-	hasBGPHETable := cf.BGPHurricaneElectric != nil && len(cf.BGPHurricaneElectric.Networks) > 0
+	bgpNetworks := ripeatlas.NetworksWithAtlasASNs(cf.BGPHurricaneElectric, cf.RipeAtlas)
+	hasBGPHETable := len(bgpNetworks) > 0
+	atlasOrphans := ripeatlas.ProbesWithoutASN(cf.RipeAtlas)
 	log.Printf("country legend rendered iso=%s status_items=%d check_items=%d location_items=%d has_results=%t has_bgp_he=%t", iso, len(statusLegend), len(checkLegend), len(locationLegend), len(cf.Domains) > 0, hasBGPHETable)
 	pageTitle := name + " — " + region.SiteName
 	metaDesc := fmt.Sprintf("%s — IPv6 deployment estimates from DNS, mail, web checks and APNIC Labs data (%s).", name, region.SiteName)
@@ -544,6 +556,8 @@ func countryPage(tmpl *template.Template, w http.ResponseWriter, r *http.Request
 		"ShowDualProbe":   probeV4 != "" && probeV6 != "",
 		"HasResults":      len(cf.Domains) > 0,
 		"HasBGPHETable":   hasBGPHETable,
+		"BGPNetworks":     bgpNetworks,
+		"AtlasOrphans":    atlasOrphans,
 		"EconomyScorePct": economyScorePct,
 		"Generated":       cf.GeneratedAt.Format(time.RFC3339),
 		"LegendStatus":    statusLegend,
@@ -788,7 +802,7 @@ func rpkiStatURL(row model.BGPHENetworkRow) string {
 // rpkiStatusText summarizes RPKI sampling for the status column.
 func rpkiStatusText(row model.BGPHENetworkRow) string {
 	if row.RPKIError != "" {
-		return row.RPKIError
+		return "error"
 	}
 	if row.RPKICheckedPrefixes <= 0 {
 		return "—"
@@ -797,4 +811,12 @@ func rpkiStatusText(row model.BGPHENetworkRow) string {
 		return fmt.Sprintf("%s (%d/%d valid)", row.RPKIWorstStatus, row.RPKIValid, row.RPKICheckedPrefixes)
 	}
 	return fmt.Sprintf("%d/%d valid", row.RPKIValid, row.RPKICheckedPrefixes)
+}
+
+// rpkiStatusTitle is the hover text for the RPKI status cell (full error when present).
+func rpkiStatusTitle(row model.BGPHENetworkRow) string {
+	if err := strings.TrimSpace(row.RPKIError); err != "" {
+		return err
+	}
+	return rpkiStatusText(row)
 }

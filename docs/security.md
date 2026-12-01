@@ -9,7 +9,7 @@ Cross-check ideas against [`bookerpal/docs/security.md`](/Users/franck/code/book
 - **Untrusted HTTP input**: path segments (`/country/{iso2}`, `/domain/{name}`), optional query strings. No user-generated HTML stored. Domain names are charset-validated and looked up only inside allowlisted economy JSON files (never used as filesystem paths).
 - **Untrusted data**: JSON artifacts under `data/` are written only by the collector; integrity depends on host security.
 - **Public measurement detail**: domain pages may show NS/MX/web hostnames, observed A/AAAA addresses, and **tokenized** probe outcomes (`timeout`, `refused`, …) — public DNS observations, not credentials. Raw Go/network error strings are not stored in those fields.
-- **Outbound**: collector fetches **APNIC Labs** JSON from **`data1.labs.apnic.net`**, scrapes per-ASN stats from **`stats.labs.apnic.net`**, **Hurricane Electric** from **`bgp.he.net`**, and **RIPEstat** from **`stat.ripe.net`** (RPKI sampling) — each over HTTPS with hostname allowlists in the respective clients. DMARC uses public DNS (resolver in `internal/checks`).
+- **Outbound**: collector fetches **APNIC Labs** JSON from **`data1.labs.apnic.net`**, scrapes per-ASN stats from **`stats.labs.apnic.net`**, **Hurricane Electric** from **`bgp.he.net`**, **RIPEstat** from **`stat.ripe.net`** (RPKI sampling), and a **RIPE Atlas** probe census from **`atlas.ripe.net`** — each over HTTPS with hostname allowlists in the respective clients. DMARC uses public DNS (resolver in `internal/checks`).
 
 ## Controls implemented
 
@@ -18,8 +18,9 @@ Cross-check ideas against [`bookerpal/docs/security.md`](/Users/franck/code/book
 - **Rate limiting** on `/api/*` (excluding `/api/healthz`).
 - **HTML templates** use `html/template` auto-escaping for dynamic text.
 - **APNIC clients**: hostname allowlists in `internal/apniclabs` (`data1.labs.apnic.net`) and `internal/apnicstats` (`stats.labs.apnic.net`).
-- **Hurricane Electric client**: hostname allowlist in `internal/bgphe` (`bgp.he.net`).
+- **Hurricane Electric client**: hostname allowlist in `internal/bgphe` (`bgp.he.net`) for country listings (`/country/{ISO2}`) and per-ASN pages (`/AS{n}`).
 - **RIPEstat client**: hostname allowlist in `internal/ripestat` (`stat.ripe.net`); sequential requests with `sourceapp`; optional `COLLECTOR_SKIP_RPKI=1`. If daily volume regularly exceeds ~1,000 requests, register with **stat@ripe.net** (see `.env.example`).
+- **RIPE Atlas client**: hostname allowlist in `internal/ripeatlas` (`atlas.ripe.net`); pagination `next` URLs are re-validated before follow; optional `COLLECTOR_SKIP_ATLAS=1`. Public `ripe_atlas` JSON stores probe id, status, ASNs, optional truncated public **description**, selected tag slugs, and aggregates — **not** addresses or geometry (detail links out to atlas.ripe.net).
 - **`/.well-known/security.txt`** placeholder — replace contact email for production.
 
 ## Client IP in UI

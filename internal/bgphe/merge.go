@@ -51,7 +51,7 @@ func MergeWithAPNICPreferred(he *model.BGPHETable, apnic *apnicstats.FetchResult
 		out.Networks = append(out.Networks, model.BGPHENetworkRow{
 			ASN:              ar.ASN,
 			ASNNumber:        ar.ASNNumber,
-			Name:             ar.Name,
+			Name:             withSourceBracket(ar.Name, "APNIC Labs only"),
 			IPv6PreferredPct: ar.IPv6PreferredPct,
 			APNICSamples:     ar.Samples,
 			HERoutesNA:       true,

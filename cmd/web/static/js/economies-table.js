@@ -14,6 +14,7 @@
     domains: 'data-sort-domains',
     deploy: 'data-sort-deploy',
     apnic: 'data-sort-apnic',
+    atlas: 'data-sort-atlas',
   };
 
   var state = { col: null, dir: 1 };

@@ -22,6 +22,7 @@ import (
 	"github.com/pacific-monitor/pacific-monitor/internal/dotenv"
 	"github.com/pacific-monitor/pacific-monitor/internal/indexbuilder"
 	"github.com/pacific-monitor/pacific-monitor/internal/model"
+	"github.com/pacific-monitor/pacific-monitor/internal/ripeatlas"
 	"github.com/pacific-monitor/pacific-monitor/internal/storage"
 )
 
@@ -205,23 +206,26 @@ func collectCountry(ctx context.Context, root, dataDir string, pacific *config.P
 	}
 
 	out := filepath.Join(dataDir, "countries", strings.ToUpper(c.ISO2)+".json")
-	// Build into *.json.partial; rename to *.json only after the full pass (domains + APNIC + HE BGP)
-	// so the live file — and the public site — never flip to an in-progress snapshot.
+	// Build into *.json.partial; rename to *.json only after the full pass
+	// (domains + APNIC + HE BGP + RIPE Atlas) so the live file — and the public site —
+	// never flip to an in-progress snapshot.
 	stagingPath := out + ".partial"
 
 	var prevAPNIC *model.APNICSnapshot
 	var prevBGPHE *model.BGPHETable
+	var prevAtlas *model.RipeAtlasSnapshot
 	var prevDomains []model.DomainResult
 	if raw, err := os.ReadFile(out); err == nil {
 		var old model.CountryFile
 		if json.Unmarshal(raw, &old) == nil {
 			prevAPNIC = old.APNICLabs
 			prevBGPHE = old.BGPHurricaneElectric
+			prevAtlas = old.RipeAtlas
 			prevDomains = old.Domains
 		}
 	}
 
-	writeCountry := func(results []model.DomainResult, ap *model.APNICSnapshot, he *model.BGPHETable) error {
+	writeCountry := func(results []model.DomainResult, ap *model.APNICSnapshot, he *model.BGPHETable, atlas *model.RipeAtlasSnapshot) error {
 		cf := model.CountryFile{
 			ISO2:                 strings.ToUpper(c.ISO2),
 			Name:                 c.Name,
@@ -230,6 +234,7 @@ func collectCountry(ctx context.Context, root, dataDir string, pacific *config.P
 			Domains:              results,
 			APNICLabs:            ap,
 			BGPHurricaneElectric: he,
+			RipeAtlas:            atlas,
 		}
 		return storage.WriteJSON(stagingPath, cf)
 	}
@@ -246,8 +251,9 @@ func collectCountry(ctx context.Context, root, dataDir string, pacific *config.P
 	}
 
 	results := seedDomainResults(df, prevDomains)
+	atlasCarry := prevAtlas
 	if nDom > 0 {
-		if err := writeCountry(results, apnicCarry, prevBGPHE); err != nil {
+		if err := writeCountry(results, apnicCarry, prevBGPHE, atlasCarry); err != nil {
 			return err
 		}
 	}
@@ -283,7 +289,7 @@ func collectCountry(ctx context.Context, root, dataDir string, pacific *config.P
 			log.Printf("[collector] %s domain %s: done in %s rollup=%s dns=%s mail=%s web=%s err=%s",
 				c.ISO2, entry.Domain, elapsed, res.RollupClass, res.DNS.Class, res.Mail.Class, res.Web.Class, errMsg)
 		}
-		if err := writeCountry(results, apnicCarry, prevBGPHE); err != nil {
+		if err := writeCountry(results, apnicCarry, prevBGPHE, atlasCarry); err != nil {
 			return err
 		}
 		if verbose {
@@ -327,20 +333,81 @@ func collectCountry(ctx context.Context, root, dataDir string, pacific *config.P
 		}
 	}
 
+	var apnicASN *apnicstats.FetchResult
 	if !c.ExcludeAPNIC {
 		log.Printf("[collector] %s: fetching APNIC Labs stats.labs.apnic.net/ipv6/%s …", c.ISO2, strings.ToUpper(c.ISO2))
 		sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		apnicASN, err := apnicstats.FetchCountryASNTable(sctx, c.ISO2, hc)
+		snap, err := apnicstats.FetchCountryASNTable(sctx, c.ISO2, hc)
 		cancel()
 		if err != nil {
 			log.Printf("[collector] %s: APNIC per-ASN stats fetch failed: %v", c.ISO2, err)
 		} else {
+			apnicASN = snap
 			heTable = bgphe.MergeWithAPNICPreferred(heTable, apnicASN)
 			nMerged := 0
 			if heTable != nil {
 				nMerged = len(heTable.Networks)
 			}
 			log.Printf("[collector] %s: merged BGP/APNIC networks=%d (apnic_asns=%d)", c.ISO2, nMerged, len(apnicASN.Rows))
+		}
+	}
+
+	var atlasSnap *model.RipeAtlasSnapshot
+	if collector.SkipAtlas() {
+		log.Printf("[collector] %s: skipping RIPE Atlas (COLLECTOR_SKIP_ATLAS)", c.ISO2)
+		atlasSnap = prevAtlas
+	} else if collector.AtlasFresh(prevAtlas) {
+		log.Printf("[collector] %s: reusing RIPE Atlas census (fetched_at=%s, within refresh)", c.ISO2, prevAtlas.FetchedAt.Format(time.RFC3339))
+		atlasSnap = prevAtlas
+	} else {
+		log.Printf("[collector] %s: fetching RIPE Atlas probes for %s …", c.ISO2, strings.ToUpper(c.ISO2))
+		actx, cancel := context.WithTimeout(ctx, 60*time.Second)
+		snap, err := collector.NewAtlasClient(hc).FetchCountry(actx, c.ISO2)
+		cancel()
+		if err != nil {
+			log.Printf("[collector] %s: RIPE Atlas fetch failed: %v", c.ISO2, err)
+			atlasSnap = prevAtlas
+		} else {
+			atlasSnap = snap
+			log.Printf("[collector] %s: RIPE Atlas probes total=%d connected=%d ipv6_works=%d", c.ISO2, snap.Total, snap.Connected, snap.IPv6Works)
+		}
+	}
+
+	// Append Atlas-only ASNs into bgp_he_net (name ends with " (RIPE Atlas only)"), then
+	// re-apply APNIC preferred when available, then fill HE route counts for NA rows from
+	// bgp.he.net/AS{n}, then RPKI — same enrichment as other rows.
+	beforeAtlasASNs := 0
+	if heTable != nil {
+		beforeAtlasASNs = len(heTable.Networks)
+	}
+	heTable = ripeatlas.MergeIntoBGP(heTable, atlasSnap)
+	if apnicASN != nil {
+		heTable = bgphe.MergeWithAPNICPreferred(heTable, apnicASN)
+	}
+	if heTable != nil && len(heTable.Networks) > beforeAtlasASNs {
+		log.Printf("[collector] %s: BGP networks after Atlas ASN merge=%d (was %d)", c.ISO2, len(heTable.Networks), beforeAtlasASNs)
+	}
+
+	if !skipHEBGP() && heTable != nil {
+		na := 0
+		for _, row := range heTable.Networks {
+			if row.HERoutesNA {
+				na++
+			}
+		}
+		if na > 0 {
+			log.Printf("[collector] %s: fetching HE ASN pages for %d networks missing country-list routes …", c.ISO2, na)
+			actx, cancel := context.WithTimeout(ctx, time.Duration(na+2)*8*time.Second)
+			filled, heErrs := bgphe.EnrichHERoutesFromASNPages(actx, heTable, hc, 400*time.Millisecond)
+			cancel()
+			log.Printf("[collector] %s: HE ASN page routes filled=%d (errors=%d)", c.ISO2, filled, len(heErrs))
+			for i, e := range heErrs {
+				if i >= 5 {
+					log.Printf("[collector] %s: HE ASN page … %d more errors", c.ISO2, len(heErrs)-5)
+					break
+				}
+				log.Printf("[collector] %s: HE ASN page: %v", c.ISO2, e)
+			}
 		}
 	}
 
@@ -357,7 +424,7 @@ func collectCountry(ctx context.Context, root, dataDir string, pacific *config.P
 		cancel()
 	}
 
-	if err := writeCountry(results, ap, heTable); err != nil {
+	if err := writeCountry(results, ap, heTable, atlasSnap); err != nil {
 		return err
 	}
 	if err := os.Rename(stagingPath, out); err != nil {
