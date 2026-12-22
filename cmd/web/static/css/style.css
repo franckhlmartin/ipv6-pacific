@@ -418,9 +418,19 @@ h2 { font-size: 1.15rem; margin-top: 1.5rem; }
   padding: 0.85rem 0 0;
   border-top: 1px solid #e5e7eb;
 }
+/* Home regional graph: same horizontal inset as .economies-section / .site-header */
+.country-peer-graph {
+  margin-top: 0;
+  padding: 1.25rem 1.25rem 2rem;
+  border-top: 1px solid #e5e7eb;
+}
+.peer-graph h2,
 .peer-graph h3 {
   margin: 0 0 0.4rem;
   font-size: 1.15rem;
+}
+.country-peer-graph h2 {
+  font-size: 1.25rem;
 }
 .peer-graph-lead,
 .peer-graph-foot,
@@ -436,13 +446,16 @@ h2 { font-size: 1.15rem; margin-top: 1.5rem; }
 .peer-graph-svg {
   width: 100%;
   max-width: none;
-  /* JS sets height / max-height by ASN-count tiers (up to ~960px). */
+  /* Country ASN graph: JS tiers up to ~960px. Home regional graph: EEZ-aspect ~420–680px. */
   max-height: 960px;
   margin: 0.6rem 0 0.4rem;
   background: #fafafa;
   border: 1px solid #e5e7eb;
   border-radius: 4px;
   overflow: hidden;
+}
+.country-peer-graph .peer-graph-svg {
+  max-height: 720px;
 }
 .peer-graph-legend-v6 {
   color: #15803d;
@@ -502,14 +515,19 @@ h2 { font-size: 1.15rem; margin-top: 1.5rem; }
   font-size: 0.95rem;
 }
 .peer-graph-list {
-  max-width: 40rem;
-  max-height: 8.5rem; /* ~5 rows */
+  max-width: none;
+  width: 100%;
+  max-height: 8.5rem; /* country ASN list ~5 short rows */
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0.35rem 0.5rem 0.35rem 0.25rem;
   border: 1px solid #e5e7eb;
   border-radius: 4px;
   background: #fafafa;
+}
+/* Home regional list: ~4 visible bullets (often multi-line), then scroll */
+.country-peer-graph .peer-graph-list {
+  max-height: 11rem;
 }
 .peer-graph-pairs {
   margin: 0;
@@ -521,14 +539,18 @@ h2 { font-size: 1.15rem; margin-top: 1.5rem; }
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
+.peer-graph-pairs li.peer-graph-pair--v4 {
+  color: #b91c1c;
+}
+.peer-graph-pairs li.peer-graph-pair--v6 {
+  color: #15803d;
+}
+.peer-graph-pairs li.peer-graph-pair--dual {
+  color: #1d4ed8;
+}
 .bgphe-row--peer-hl td {
   outline: 2px solid #2e7d32;
   outline-offset: -2px;
-}
-@media (max-width: 640px) {
-  .peer-graph-list {
-    max-width: none;
-  }
 }
 .scope-global {
   font-size: 0.75em;

@@ -5,6 +5,28 @@
 - Go 1.22+
 - Network access for DNS/HTTP measurement during collector runs
 
+## Tests
+
+Go tests live next to the packages they cover (`internal/**/**_test.go`, `cmd/collector`). From the repo root:
+
+```bash
+./scripts/test.sh                 # quiet: FAIL/SKIP lines + summary
+./scripts/test.sh -v              # compact: one line per package (`.` pass, `F` fail, `S` skip)
+./scripts/test.sh -vv             # full: every test name and log line (`go test -v`)
+./scripts/test.sh ./internal/httpserver/... -run SecurityHeaders
+```
+
+`./scripts/test.sh` sources `.env.local` when present, then runs `go test -json` via [`scripts/gotest`](../scripts/gotest). Default packages are `./...` (same as CI). Example footer:
+
+```
+=== Summary ===
+  packages: 20 passed, 0 failed, 0 skipped
+  packages with no tests: 6
+  tests:    111 run, 110 passed, 1 skipped, 0 failed
+```
+
+Raw `go test ./...` still works if you do not need the summary. The live APNIC fetch in `internal/apnicstats` skips unless `APNIC_LIVE_TEST=1`.
+
 ## Local setup
 
 ```bash
@@ -77,14 +99,16 @@ Use two terminals for **web + collector** during integration testing.
 
 Each economy pass downloads the public **Hurricane Electric** country networks HTML (`bgp.he.net/country/{ISO2}`), scrapes per-ASN **IPv6 preferred** from **APNIC Labs** (`stats.labs.apnic.net/ipv6/{ISO2}` — the `drawTable()` ASN list; **country-scoped**), merges both into **`bgp_he_net`** on `data/countries/{ISO2}.json`, and the country page renders the combined table above the domain results when rows exist. APNIC sometimes returns a short shell page without `drawTable()`; the collector tries `?c={ISO2}` and the bare URL, and retries a few times with backoff before giving up. APNIC-only ASNs (often Starlink **AS14593**) are named with **“(APNIC Labs only)”**. Rows still missing HE routes (APNIC-only or Atlas-only) then get **Prefixes Announced (v4/v6)** from each ASN’s HE page (`bgp.he.net/AS{n}`), paced politely, stored with **`he_routes_global: true`** and shown as **global** in the UI (worldwide counts, not country-scoped).
 
-The same HE ASN pages also supply **IPv4/IPv6 peers** (`#table_peers4` / `#table_peers6`). Per-ASN route + peer snapshots are stored under **`DATA_DIR/cache/he_asn/AS{n}.json`** (atomic write, TTL default **84h** via **`COLLECTOR_HE_ASN_CACHE_TTL`**) so shared ASNs (e.g. Starlink) are not re-fetched for every economy. The collector projects **`bgp_he_net.ipv6_peer_graph`**: nodes = ASNs on that economy’s list; edges = HE-visible peers **among that list only**, tagged IPv4 and/or IPv6, and only when both ends announce routes in that family. Country pages show a secondary SVG (green = IPv6, red = IPv4) + accessible peer-pair list under the BGP table. This is **routing visibility**, not interconnect health or score input.
+The same HE ASN pages also supply **IPv4/IPv6 peers** (`#table_peers4` / `#table_peers6`). Per-ASN route + peer snapshots are stored under **`DATA_DIR/cache/he_asn/AS{n}.json`** (atomic write, TTL default **84h** via **`COLLECTOR_HE_ASN_CACHE_TTL`**) so shared ASNs (e.g. Starlink) are not re-fetched for every economy. The collector projects **`bgp_he_net.ipv6_peer_graph`**: nodes = ASNs on that economy’s list; edges = HE-visible peers **among that list only**, tagged IPv4 and/or IPv6, and only when both ends announce routes in that family. Country pages show a secondary SVG (green = IPv6, red = IPv4, blue = dual) + accessible peer-pair list under the BGP table. This is **routing visibility**, not interconnect health or score input.
+
+After country JSON is written, **`indexbuilder.Rebuild`** also projects a regional **`country_peer_graph`** onto **`data/{region}/index.json`** (cache-only; no new HE fetches). Nodes are economies; an edge exists when a **HE country-listed** ASN in economy A peers with a **distinct** HE country-listed ASN in economy B (`peers_v4` / `peers_v6`). Rows with **`he_routes_na`** or **`he_routes_global`** (APNIC-only / Atlas-only enrich) are not in those sets. Node fill is green when the economy has any HE-listed ASN with IPv6 routes. The home page renders this below the economies table (same edge colors; stronger methodology copy). Not used in scores.
 
 Ops (see `.env.example`):
 
 | Variable | Role |
 |----------|------|
 | **`COLLECTOR_SKIP_HE_BGP=1`** | Kill switch; no new HE traffic; keep previous `bgp_he_net` (including peer graph) |
-| **`COLLECTOR_SKIP_HE_PEER_GRAPH=1`** | Skip peer-graph build only; route enrich may still use the ASN cache |
+| **`COLLECTOR_SKIP_HE_PEER_GRAPH=1`** | Skip country ASN peer graphs **and** regional `country_peer_graph` rebuild (retain previous on index); route enrich may still use the ASN cache |
 | **`COLLECTOR_HE_ASN_CACHE_TTL`** | Default **84h** — reuse `cache/he_asn` records while fresh |
 | **`COLLECTOR_HE_ASN_MAX_FETCHES_PER_PASS`** | Default **40** — cap new HE ASN GETs per economy; mark graph incomplete when hit |
 

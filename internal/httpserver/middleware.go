@@ -107,6 +107,8 @@ func SecurityHeaders(extraConnectSrc []string, h http.Handler) http.Handler {
 			"https://unpkg.com",
 			"https://www.google-analytics.com",
 			"https://*.google-analytics.com",
+			"https://analytics.google.com",
+			"https://*.analytics.google.com",
 			"https://stats.g.doubleclick.net",
 		}
 		for _, o := range extraConnectSrc {
@@ -119,7 +121,7 @@ func SecurityHeaders(extraConnectSrc []string, h http.Handler) http.Handler {
 			"default-src 'self'",
 			fmt.Sprintf("script-src 'self' https://unpkg.com https://www.googletagmanager.com 'nonce-%s'", nonce),
 			"style-src 'self' 'unsafe-inline' https://unpkg.com",
-			"img-src 'self' data: https://*.tile.openstreetmap.org https://www.google-analytics.com https://www.googletagmanager.com",
+			"img-src 'self' data: https://*.tile.openstreetmap.org https://www.google-analytics.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://www.googletagmanager.com",
 			fmt.Sprintf("connect-src %s", strings.Join(connectParts, " ")),
 			"font-src 'self' https://unpkg.com",
 			"object-src 'none'",

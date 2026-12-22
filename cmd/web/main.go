@@ -444,23 +444,45 @@ func home(tmpl *template.Template, w http.ResponseWriter, r *http.Request, dataD
 	probeV4, probeV6, probeDS := probeURLsFromEnv()
 	pageTitle := region.SiteName
 	metaDesc := region.MetaDescription
+	countryPeerGraph := idx.CountryPeerGraph
+	hasCountryPeerGraph := countryPeerGraph != nil
+	countryPeerGraphJSON := template.JS("null")
+	countryPeerGraphNodeCount := 0
+	countryPeerGraphIncomplete := false
+	countryPeerGraphCacheTTL := ""
+	if countryPeerGraph != nil {
+		if rawGraph, err := json.Marshal(countryPeerGraph); err == nil {
+			countryPeerGraphJSON = template.JS(rawGraph)
+		}
+		countryPeerGraphNodeCount = len(countryPeerGraph.Nodes)
+		countryPeerGraphIncomplete = countryPeerGraph.Incomplete
+		countryPeerGraphCacheTTL = prettyDurationLabel(countryPeerGraph.CacheTTL)
+		if countryPeerGraphCacheTTL == "" {
+			countryPeerGraphCacheTTL = "84h"
+		}
+	}
 	data := map[string]any{
-		"Index":         idx,
-		"Title":         pageTitle,
-		"SiteName":      region.SiteName,
-		"BorderClass":   borderClass,
-		"FooterVariant": "home",
-		"Generated":     gen,
-		"EEZNotice":     region.EEZNotice,
-		"EEZSVG":        region.EEZSVG,
-		"MapAriaLabel":  region.MapAriaLabel,
-		"ShowEEZMap":    showEEZMap,
-		"TitleISOJSON":  titleISOJSON,
-		"ProbeV4":       probeV4,
-		"ProbeV6":       probeV6,
-		"ProbeDS":       probeDS,
-		"ShowDualProbe": probeV4 != "" && probeV6 != "",
-		"Nonce":         httpserver.CSPNonce(r),
+		"Index":                      idx,
+		"Title":                      pageTitle,
+		"SiteName":                   region.SiteName,
+		"BorderClass":                borderClass,
+		"FooterVariant":              "home",
+		"Generated":                  gen,
+		"EEZNotice":                  region.EEZNotice,
+		"EEZSVG":                     region.EEZSVG,
+		"MapAriaLabel":               region.MapAriaLabel,
+		"ShowEEZMap":                 showEEZMap,
+		"TitleISOJSON":               titleISOJSON,
+		"ProbeV4":                    probeV4,
+		"ProbeV6":                    probeV6,
+		"ProbeDS":                    probeDS,
+		"ShowDualProbe":              probeV4 != "" && probeV6 != "",
+		"Nonce":                      httpserver.CSPNonce(r),
+		"HasCountryPeerGraph":        hasCountryPeerGraph,
+		"CountryPeerGraphJSON":       countryPeerGraphJSON,
+		"CountryPeerGraphNodeCount":  countryPeerGraphNodeCount,
+		"CountryPeerGraphIncomplete": countryPeerGraphIncomplete,
+		"CountryPeerGraphCacheTTL":   countryPeerGraphCacheTTL,
 	}
 	seoMerge(r, data, pageTitle, metaDesc, region.SiteName)
 	mergeOutagePageData(data)

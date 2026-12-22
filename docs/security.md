@@ -13,12 +13,12 @@ Cross-check ideas against [`bookerpal/docs/security.md`](/Users/franck/code/book
 
 ## Controls implemented
 
-- **CSP and security headers** via `internal/httpserver` (see `cmd/web/main.go`): `Content-Security-Policy`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`; **HSTS** when TLS is enabled on the listener.
+- **CSP and security headers** via `internal/httpserver` (see `cmd/web/main.go`): `Content-Security-Policy`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`; **HSTS** when TLS is enabled on the listener. Google Analytics (`G-NRYXXK9595`) needs `script-src` `https://www.googletagmanager.com`, plus `connect-src` / `img-src` for `https://*.google-analytics.com` and `https://*.analytics.google.com` (regional GA4 collect hosts).
 - **ISO2 allowlist** for `/country/` and `/api/countries/` from the active region’s `config/{REGION}_iso2.yaml` (via `config/regions.yaml`). Domain pages scan only those allowlisted country files.
 - **Rate limiting** on `/api/*` (excluding `/api/healthz`).
 - **HTML templates** use `html/template` auto-escaping for dynamic text.
 - **APNIC clients**: hostname allowlists in `internal/apniclabs` (`data1.labs.apnic.net`) and `internal/apnicstats` (`stats.labs.apnic.net`).
-- **Hurricane Electric client**: hostname allowlist in `internal/bgphe` (`bgp.he.net`) for country listings (`/country/{ISO2}`) and per-ASN pages (`/AS{n}`). ASN pages are also used for **IPv6 peer tables** (`#table_peers6`); parsed fields are limited to ASN integers (plus route counts / display name already used for enrichment). Shared cache files under `DATA_DIR/cache/he_asn/` are written only by the collector (atomic `*.partial` → rename); the web UI never fetches HE. Validate ASN integers on cache read. Kill switches: `COLLECTOR_SKIP_HE_BGP`, optional `COLLECTOR_SKIP_HE_PEER_GRAPH`; pacing (~400ms) and per-pass fetch caps apply — no parallel ASN fan-out.
+- **Hurricane Electric client**: hostname allowlist in `internal/bgphe` (`bgp.he.net`) for country listings (`/country/{ISO2}`) and per-ASN pages (`/AS{n}`). ASN pages are also used for **IPv4/IPv6 peer tables** (`#table_peers4` / `#table_peers6`); parsed fields are limited to ASN integers (plus route counts / display name already used for enrichment). Shared cache files under `DATA_DIR/cache/he_asn/` are written only by the collector (atomic `*.partial` → rename); the web UI never fetches HE. **`indexbuilder`** may **read** that cache (ASN ints only) when projecting home-page **`country_peer_graph`** into `index.json`—still no HE outbound from the web process. Validate ASN integers on cache read. Kill switches: `COLLECTOR_SKIP_HE_BGP`, optional `COLLECTOR_SKIP_HE_PEER_GRAPH` (skips country and regional peer-graph rebuilds); pacing (~400ms) and per-pass fetch caps apply — no parallel ASN fan-out. Home/country peer-graph scripts are self-hosted under `/static/js/` with CSP nonce boot JSON.
 - **RIPEstat client**: hostname allowlist in `internal/ripestat` (`stat.ripe.net`); sequential requests with `sourceapp`; optional `COLLECTOR_SKIP_RPKI=1`. If daily volume regularly exceeds ~1,000 requests, register with **stat@ripe.net** (see `.env.example`).
 - **RIPE Atlas client**: hostname allowlist in `internal/ripeatlas` (`atlas.ripe.net`); pagination `next` URLs are re-validated before follow; optional `COLLECTOR_SKIP_ATLAS=1`. Public `ripe_atlas` JSON stores probe id, status, ASNs, optional truncated public **description**, selected tag slugs, and aggregates — **not** addresses or geometry (detail links out to atlas.ripe.net).
 - **`/.well-known/security.txt`** placeholder — replace contact email for production.
@@ -47,7 +47,7 @@ See **`docs/development.md`** (Monthly 6/6 IPv4 outage) for ops variables and te
 
 ## Supply chain
 
-CI runs `go vet ./...` and `go test ./...`. Periodically run **`govulncheck ./...`** with an up-to-date Go toolchain; advisories depend on the standard library version you compile with.
+CI runs `go vet ./...` and `./scripts/test.sh` (`go test ./...` with a suite summary). Periodically run **`govulncheck ./...`** with an up-to-date Go toolchain; advisories depend on the standard library version you compile with.
 
 ## nginx / Caddy (production)
 

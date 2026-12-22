@@ -23,19 +23,37 @@
   });
 
   function asnLabel(n) {
-    return 'AS' + n;
+    var name = nameByAsn[n];
+    var base = 'AS' + n;
+    if (name && String(name).trim() && String(name).trim() !== base) {
+      return base + ' ' + String(name).trim();
+    }
+    return base;
   }
 
-  function edgeFamilyLabel(e) {
+  function edgeFlags(e) {
     var v4 = !!e.ipv4;
     var v6 = !!e.ipv6;
     if (!v4 && !v6) {
       v6 = true; // legacy edges
     }
-    if (v4 && v6) {
+    return { v4: v4, v6: v6 };
+  }
+
+  function edgeFamilyLabel(e) {
+    var f = edgeFlags(e);
+    if (f.v4 && f.v6) {
       return 'IPv4+IPv6';
     }
-    return v6 ? 'IPv6' : 'IPv4';
+    return f.v6 ? 'IPv6' : 'IPv4';
+  }
+
+  function edgePairClass(e) {
+    var f = edgeFlags(e);
+    if (f.v4 && f.v6) {
+      return 'peer-graph-pair--dual';
+    }
+    return f.v6 ? 'peer-graph-pair--v6' : 'peer-graph-pair--v4';
   }
 
   function pairText(e) {
@@ -50,6 +68,7 @@
       ul.className = 'peer-graph-pairs';
       edges.forEach(function (e) {
         var li = document.createElement('li');
+        li.className = edgePairClass(e);
         li.textContent = pairText(e);
         ul.appendChild(li);
       });
@@ -437,11 +456,11 @@
       }
       peers.push(asnLabel(other) + ' (' + edgeFamilyLabel(e) + ')');
     });
-    var title = asnLabel(asn) + (nameByAsn[asn] ? ' — ' + nameByAsn[asn] : '');
+    var title = asnLabel(asn);
     var body =
       peers.length === 0
         ? 'No HE-visible peers among listed ASNs for this node.'
-        : 'In-economy peers: ' + peers.join(', ');
+        : 'In-economy peers: ' + peers.join('; ');
     detailHost.textContent = title + '. ' + body;
   }
 })();

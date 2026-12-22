@@ -87,6 +87,26 @@
       <p class="economies-empty">No index yet. Run the <strong>collector</strong> to populate <code>data/</code>.</p>
       {{end}}
     </section>
+
+    {{if .HasCountryPeerGraph}}
+    <section id="country-peer-graph" class="peer-graph country-peer-graph" aria-labelledby="country-peer-graph-heading" data-country-peer-graph>
+      <h2 id="country-peer-graph-heading">HE-visible peering among economies</h2>
+      <p class="meta peer-graph-lead">Shows which monitored economies have Hurricane Electric–visible peering between ASNs on each economy’s <strong>HE country listing</strong> (not APNIC-only or Atlas-only rows). Circles are placed near each economy’s position on the EEZ map above. <strong class="peer-graph-legend-v6">Green edges = IPv6 only</strong>; <strong class="peer-graph-legend-v4">red = IPv4 only</strong>; <strong class="peer-graph-legend-dual">blue = IPv4+IPv6</strong>. Node fill is <strong class="peer-graph-legend-v6">green</strong> when that economy has any HE-listed ASN announcing IPv6 routes, otherwise <strong class="peer-graph-legend-v4">red</strong>. Routing visibility estimates only—not interconnect health, bilateral contracts, path quality, or that traffic stays in-region. Not used in deployment scores.</p>
+      {{if .CountryPeerGraphIncomplete}}
+      <p class="meta peer-graph-banner" role="status">Snapshot may be incomplete (ASN peer cache miss).</p>
+      {{end}}
+      {{if lt .CountryPeerGraphNodeCount 2}}
+      <p class="meta">Fewer than two economies with HE country-listed ASNs — nothing to graph.</p>
+      {{else}}
+      <div class="peer-graph-svg" data-peer-graph-svg></div>
+      <p class="meta peer-graph-detail" data-peer-graph-detail>Select an economy in the diagram to list its HE-visible peer pairs below. Select again or press Enter to open the economy page.</p>
+      {{end}}
+      <h3 class="peer-graph-list-title">Economy pairs (text)</h3>
+      <div class="peer-graph-list" data-peer-graph-list></div>
+      <p class="meta peer-graph-foot">Source: HE country listings plus ASN peer tables (<code>#table_peers4</code> / <code>#table_peers6</code>). An edge means at least one distinct HE country-listed ASN in each economy is observed as a peer, with matching route announcements in that family. Missing edge ≠ no peering; presence ≠ policy, capacity, or on-island traffic. Shared ASN peer cache TTL {{.CountryPeerGraphCacheTTL}}. Not used in scores.</p>
+    </section>
+    <script nonce="{{.Nonce}}">window.__COUNTRY_PEER_GRAPH__ = {{.CountryPeerGraphJSON}};</script>
+    {{end}}
   </main>
 
   {{template "siteFooter" .}}
@@ -96,6 +116,7 @@
   <script src="/static/js/pct-color-ramp.js"></script>
   <script src="/static/js/map-home.js"></script>
   <script src="/static/js/economies-table.js"></script>
+  {{if .HasCountryPeerGraph}}<script src="/static/js/country-peer-graph.js"></script>{{end}}
   <script nonce="{{.Nonce}}">
     window.__PROBE_V4__ = {{if .ProbeV4}}"{{.ProbeV4}}"{{else}}""{{end}};
     window.__PROBE_V6__ = {{if .ProbeV6}}"{{.ProbeV6}}"{{else}}""{{end}};

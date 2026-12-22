@@ -344,8 +344,18 @@
       svg.appendChild(labelLayer);
       mapReady = true;
       setActiveMetric(activeMetric);
+      try {
+        root.dispatchEvent(new CustomEvent('eez-map-ready', { bubbles: true }));
+      } catch (e) {
+        /* IE / old — ignore */
+      }
     })
     .catch(function () {
       root.textContent = 'Could not load EEZ map.';
+      try {
+        root.dispatchEvent(new CustomEvent('eez-map-failed', { bubbles: true }));
+      } catch (e) {
+        /* ignore */
+      }
     });
 })();

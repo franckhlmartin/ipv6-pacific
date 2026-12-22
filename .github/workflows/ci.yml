@@ -14,7 +14,7 @@ jobs:
         with:
           go-version: "1.22.x"
       - name: Test
-        run: go test ./...
+        run: ./scripts/test.sh
       - name: Vet
         run: go vet ./...
       # Run govulncheck locally with a current Go toolchain when available; stdlib advisories track the Go version in use.

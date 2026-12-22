@@ -17,9 +17,10 @@ const (
 
 // Index is written to data/index.json.
 type Index struct {
-	GeneratedAt      time.Time      `json:"generated_at"`
-	CollectorVersion string         `json:"collector_version"`
-	Countries        []IndexCountry `json:"countries"`
+	GeneratedAt      time.Time         `json:"generated_at"`
+	CollectorVersion string            `json:"collector_version"`
+	Countries        []IndexCountry    `json:"countries"`
+	CountryPeerGraph *CountryPeerGraph `json:"country_peer_graph,omitempty"` // HE-visible peering among economies
 }
 
 // IndexCountry summarizes one economy for the map and listing APIs.
@@ -138,6 +139,48 @@ type BGPHEIPv6PeerEdge struct {
 	B    int  `json:"b"`
 	IPv4 bool `json:"ipv4,omitempty"`
 	IPv6 bool `json:"ipv6,omitempty"`
+}
+
+// CountryPeerGraph is HE-visible peering among economies (home-page regional graph).
+// Nodes are ISO2 economies; edges exist when distinct HE country-listed ASNs peer across economies.
+type CountryPeerGraph struct {
+	BuiltAt    time.Time         `json:"built_at"`
+	Source     string            `json:"source"`
+	CacheTTL   string            `json:"cache_ttl,omitempty"`
+	Incomplete bool              `json:"incomplete,omitempty"`
+	Nodes      []CountryPeerNode `json:"nodes"`
+	Edges      []CountryPeerEdge `json:"edges"`
+}
+
+// CountryPeerNode is one economy in the regional peer graph.
+type CountryPeerNode struct {
+	ISO2          string    `json:"iso2"`
+	Name          string    `json:"name"`
+	ASNCount      int       `json:"asn_count"`          // HE country-listed ASNs only
+	HasIPv6Routes bool      `json:"has_ipv6_routes"`    // any HE-listed ASN with routes_v6 > 0
+	Centroid      []float64 `json:"centroid,omitempty"` // [lon, lat] for map-like layout fallback
+}
+
+// CountryPeerEdge is an undirected economy↔economy edge (ISO2 A < B lexicographically).
+type CountryPeerEdge struct {
+	A              string               `json:"a"`
+	B              string               `json:"b"`
+	IPv4           bool                 `json:"ipv4,omitempty"`
+	IPv6           bool                 `json:"ipv6,omitempty"`
+	Pairs          []CountryPeerASNPair `json:"pairs,omitempty"`
+	PairsTruncated bool                 `json:"pairs_truncated,omitempty"`
+}
+
+// CountryPeerASNPair is one HE-visible ASN peer pair that contributed to a country edge.
+type CountryPeerASNPair struct {
+	A     int    `json:"a"`
+	B     int    `json:"b"`
+	AName string `json:"a_name,omitempty"`
+	BName string `json:"b_name,omitempty"`
+	AISO  string `json:"a_iso,omitempty"` // economy of ASN A
+	BISO  string `json:"b_iso,omitempty"` // economy of ASN B
+	IPv4  bool   `json:"ipv4,omitempty"`
+	IPv6  bool   `json:"ipv6,omitempty"`
 }
 
 // BGPHENetworkRow is one ASN in the merged BGP / APNIC table.
