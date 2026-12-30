@@ -11,15 +11,21 @@ domains:
   - domain: palaulaw.gov.pw
     organization: Palau National Code (Office of the Attorney General)
     sector: Government
-  - domain: palautravel.pw
-    organization: Palau Entry Form / official travel declaration portal
-    sector: Government
   - domain: palaunationalmuseum.pw
     organization: Belau National Museum
+    sector: Government
+  - domain: palautelecoms.com
+    organization: Palau Telecoms
+    sector: Telecommunications
+  - domain: palautravel.pw
+    organization: Palau Entry Form / official travel declaration portal
     sector: Government
   - domain: pcc.palau.edu
     organization: Palau Community College
     sector: Education
+  - domain: pmci.pw
+    organization: Palau Mobile Communications Inc.
+    sector: Telecommunications
   - domain: pnccpalau.com
     organization: Palau National Communications Corporation
     sector: Telecommunications

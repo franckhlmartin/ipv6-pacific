@@ -1,8 +1,11 @@
 domains:
+  - domain: bankingboard.gov.fm
+    organization: Banking Board of the Federated States of Micronesia
+    sector: Government
   - domain: cfsm.gov.fm
     organization: Congress of the Federated States of Micronesia
     sector: Government
-  - domain: comfsm.fm
+  - domain: comfsm.edu.fm
     organization: College of Micronesia-FSM
     sector: Education
   - domain: dfa.gov.fm

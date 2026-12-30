@@ -20,8 +20,14 @@ domains:
   - domain: helia.nc
     organization: Helia New Caledonia
     sector: Telecommunications
+  - domain: internetnc.nc
+    organization: Internet NC
+    sector: Telecommunications
   - domain: lagoon.nc
     organization: Lagoon New Caledonia
+    sector: Telecommunications
+  - domain: mls.nc
+    organization: MLS (Micro Logic Systems)
     sector: Telecommunications
   - domain: nautile.nc
     organization: Nautile New Caledonia

@@ -2,6 +2,9 @@ domains:
   - domain: cck.ki
     organization: Communications Commission of Kiribati
     sector: Government
+  - domain: dbk.com.ki
+    organization: Development Bank of Kiribati
+    sector: Government
   - domain: employment.gov.ki
     organization: Ministry of Labour and Human Resources Development
     sector: Government

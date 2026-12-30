@@ -1,4 +1,7 @@
 domains:
+  - domain: bankofguam.com
+    organization: Bank of Guam
+    sector: Government
   - domain: docomopacific.com
     organization: Docomo Pacific (Guam)
     sector: Telecommunications
@@ -26,6 +29,9 @@ domains:
   - domain: guamwaterworks.org
     organization: Guam Waterworks Authority
     sector: Government
+  - domain: pacificdatasystems.com
+    organization: Pacific Data Systems
+    sector: Telecommunications
   - domain: portguam.com
     organization: Port Authority of Guam
     sector: Government

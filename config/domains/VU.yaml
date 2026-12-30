@@ -11,6 +11,9 @@ domains:
   - domain: parliament.gov.vu
     organization: National Parliament of Vanuatu
     sector: Government
+  - domain: rbv.gov.vu
+    organization: Reserve Bank of Vanuatu
+    sector: Government
   - domain: immigration.gov.vu
     organization: Immigration Department of Vanuatu
     sector: Government

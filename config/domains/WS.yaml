@@ -2,6 +2,9 @@ domains:
   - domain: ag.gov.ws
     organization: Office of the Attorney General
     sector: Government
+  - domain: cbs.gov.ws
+    organization: Central Bank of Samoa
+    sector: Government
   - domain: digicelsamoa.com
     organization: Digicel Samoa
     sector: Telecommunications
@@ -50,6 +53,9 @@ domains:
   - domain: nus.edu.ws
     organization: National University of Samoa
     sector: Education
+  - domain: palemene.ws
+    organization: Parliament of Samoa
+    sector: Government
   - domain: psc.gov.ws
     organization: Public Service Commission
     sector: Government

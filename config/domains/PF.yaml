@@ -8,6 +8,9 @@ domains:
   - domain: fonction-publique.gov.pf
     organization: Fonction publique de Polynésie française
     sector: Government
+  - domain: gouvernement.pf
+    organization: Gouvernement de la Polynésie française
+    sector: Government
   - domain: hina.pf
     organization: HINA (Tahiti Tourisme)
     sector: Government
@@ -22,6 +25,9 @@ domains:
     sector: Telecommunications
   - domain: opt.pf
     organization: Office des Postes et Télécommunications (Groupe OPT)
+    sector: Telecommunications
+  - domain: ora.pf
+    organization: Ora (Viti SAS)
     sector: Telecommunications
   - domain: presidence.pf
     organization: Présidence de la Polynésie française
@@ -44,6 +50,9 @@ domains:
   - domain: upf.pf
     organization: University of French Polynesia
     sector: Education
+  - domain: vini.pf
+    organization: Vini (ONATi / Groupe OPT)
+    sector: Telecommunications
   - domain: vodafone.pf
     organization: Vodafone Polynesia
     sector: Telecommunications

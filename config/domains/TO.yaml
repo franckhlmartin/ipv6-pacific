@@ -26,6 +26,10 @@ domains:
   - domain: psc.gov.to
     organization: Public Service Commission
     sector: Government
+  - domain: reservebank.to
+    organization: National Reserve Bank of Tonga
+    sector: Government
+    web_url: https://www.reservebank.to/
   - domain: revenue.gov.to
     organization: Inland Revenue Department
     sector: Government
