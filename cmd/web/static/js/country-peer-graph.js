@@ -13,15 +13,48 @@
     return;
   }
 
-  var nodes = data.nodes.slice();
-  var edges = Array.isArray(data.edges) ? data.edges.slice() : [];
+  var allNodes = data.nodes.slice();
+  var allEdges = Array.isArray(data.edges) ? data.edges.slice() : [];
   var svgHost = root.querySelector('[data-peer-graph-svg]');
   var listHost = root.querySelector('[data-peer-graph-list]');
   var detailHost = root.querySelector('[data-peer-graph-detail]');
   var nameByISO = {};
-  nodes.forEach(function (n) {
+  var roleByISO = {};
+  allNodes.forEach(function (n) {
     nameByISO[n.iso2] = n.name || n.iso2;
+    roleByISO[n.iso2] = n.role === 'transit' ? 'transit' : 'listed';
   });
+  var includeTransit = false;
+  try {
+    includeTransit = sessionStorage.getItem('country-peer-graph-scope') === 'transit';
+  } catch (e) {
+    includeTransit = false;
+  }
+
+  function isTransit(iso) {
+    return roleByISO[iso] === 'transit';
+  }
+
+  function visibleNodes() {
+    if (includeTransit) {
+      return allNodes.slice();
+    }
+    return allNodes.filter(function (n) {
+      return n.role !== 'transit';
+    });
+  }
+
+  function visibleEdges() {
+    if (includeTransit) {
+      return allEdges.slice();
+    }
+    return allEdges.filter(function (e) {
+      return !isTransit(e.a) && !isTransit(e.b);
+    });
+  }
+
+  var nodes = visibleNodes();
+  var edges = visibleEdges();
 
   function edgeFlags(e) {
     var v4 = !!e.ipv4;
@@ -116,7 +149,7 @@
       return;
     }
     if (!iso) {
-      listHost.textContent = 'Select an economy in the diagram to list its HE-visible peer pairs.';
+      listHost.textContent = 'Select a country in the diagram to list its HE-visible peer pairs.';
       if (listTitle) {
         listTitle.textContent = 'Economy pairs (text)';
       }
@@ -130,12 +163,23 @@
         'Peer pairs for ' + (nameByISO[iso] || iso) + ' (' + iso + ')';
     }
     if (filtered.length === 0) {
-      listHost.textContent =
-        'No HE-visible peers among other monitored economies for ' +
-        (nameByISO[iso] || iso) +
-        ' (' +
-        iso +
-        ').';
+      listHost.textContent = isTransit(iso)
+        ? 'No HE-visible peers with monitored economies for ' +
+          (nameByISO[iso] || iso) +
+          ' (' +
+          iso +
+          ').'
+        : includeTransit
+          ? 'No HE-visible peers among listed economies or transit countries for ' +
+            (nameByISO[iso] || iso) +
+            ' (' +
+            iso +
+            ').'
+          : 'No HE-visible peers among other monitored economies for ' +
+            (nameByISO[iso] || iso) +
+            ' (' +
+            iso +
+            ').';
       return;
     }
     var ul = document.createElement('ul');
@@ -160,6 +204,60 @@
   }
 
   renderPairList(null);
+
+  function syncScopeButtons() {
+    var group = root.querySelector('.peer-graph-scope');
+    if (!group) {
+      return;
+    }
+    var buttons = group.querySelectorAll('[data-peer-scope]');
+    for (var i = 0; i < buttons.length; i++) {
+      var on = buttons[i].getAttribute('data-peer-scope') === (includeTransit ? 'transit' : 'listed');
+      buttons[i].setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+  }
+
+  function setScope(nextTransit) {
+    includeTransit = !!nextTransit;
+    try {
+      sessionStorage.setItem('country-peer-graph-scope', includeTransit ? 'transit' : 'listed');
+    } catch (e) {
+      /* ignore */
+    }
+    nodes = visibleNodes();
+    edges = visibleEdges();
+    syncScopeButtons();
+    renderPairList(null);
+    if (svgHost) {
+      svgHost.textContent = '';
+      svgHost.hidden = nodes.length < 2;
+    }
+    if (svgHost && nodes.length >= 2) {
+      renderGraph(pickLayout());
+    }
+  }
+
+  (function wireScope() {
+    var group = root.querySelector('.peer-graph-scope');
+    if (!group) {
+      return;
+    }
+    var hasTransit = allNodes.some(function (n) {
+      return n.role === 'transit';
+    });
+    if (!hasTransit) {
+      group.hidden = true;
+      includeTransit = false;
+    }
+    syncScopeButtons();
+    group.addEventListener('click', function (ev) {
+      var btn = ev.target.closest('[data-peer-scope]');
+      if (!btn) {
+        return;
+      }
+      setScope(btn.getAttribute('data-peer-scope') === 'transit');
+    });
+  })();
 
   if (!svgHost || nodes.length < 2) {
     if (svgHost) {
@@ -290,13 +388,17 @@
   }
 
   function pickLayout() {
+    if (includeTransit) {
+      return centroidNormPositions() || gridFallbackPositions();
+    }
     return eezNormPositions() || centroidNormPositions() || gridFallbackPositions();
   }
 
   function renderGraph(layout) {
-    if (svgHost.querySelector('svg')) {
-      return; // already drawn
+    if (!svgHost) {
+      return;
     }
+    svgHost.textContent = '';
     var nCount = nodes.length;
     var width = Math.max(320, svgHost.clientWidth || 640);
     // Taller canvas for Pacific (~22) / Caribbean (~33); prefer EEZ aspect when known.
@@ -346,6 +448,7 @@
         iso: h.n.iso2,
         label: h.n.iso2,
         name: h.n.name || '',
+        transit: h.n.role === 'transit',
         hasIPv6Routes: !!h.n.has_ipv6_routes,
         homeX: hx,
         homeY: hy,
@@ -422,26 +525,48 @@
 
     var nodeEls = simNodes.map(function (n) {
       var g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      g.setAttribute(
-        'class',
-        'peer-graph-node ' + (n.hasIPv6Routes ? 'peer-graph-node--v6' : 'peer-graph-node--v4')
-      );
+      var cls = 'peer-graph-node ';
+      if (n.transit) {
+        cls += 'peer-graph-node--transit';
+      } else {
+        cls += n.hasIPv6Routes ? 'peer-graph-node--v6' : 'peer-graph-node--v4';
+      }
+      g.setAttribute('class', cls);
       g.setAttribute('tabindex', '0');
-      g.setAttribute('role', 'link');
+      g.setAttribute('role', n.transit ? 'button' : 'link');
       g.setAttribute(
         'aria-label',
-        n.name +
-          ' (' +
-          n.label +
-          ')' +
-          (n.hasIPv6Routes ? ', HE-listed IPv6 routes' : ', no HE-listed IPv6 routes') +
-          '. Activate to open economy page.'
+        n.transit
+          ? 'Transit country ' +
+              n.name +
+              ' (' +
+              n.label +
+              '), not monitored. Activate to list HE-visible peer pairs.'
+          : n.name +
+              ' (' +
+              n.label +
+              ')' +
+              (n.hasIPv6Routes ? ', HE-listed IPv6 routes' : ', no HE-listed IPv6 routes') +
+              '. Activate to open economy page.'
       );
       g.dataset.iso = n.iso;
 
-      var circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      circle.setAttribute('r', String(NODE_R));
-      circle.setAttribute('class', 'peer-graph-node__dot');
+      var shape;
+      if (n.transit) {
+        shape = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        var side = NODE_R * 1.7;
+        shape.setAttribute('x', String(-side / 2));
+        shape.setAttribute('y', String(-side / 2));
+        shape.setAttribute('width', String(side));
+        shape.setAttribute('height', String(side));
+        shape.setAttribute('rx', '4');
+        shape.setAttribute('ry', '4');
+      } else {
+        shape = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        shape.setAttribute('r', String(NODE_R));
+      }
+      shape.setAttribute('class', 'peer-graph-node__dot');
+      var circle = shape;
 
       var text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
       text.setAttribute('text-anchor', 'middle');
@@ -455,12 +580,13 @@
       text.textContent = n.label;
 
       var title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-      title.textContent =
-        n.name +
-        ' (' +
-        n.label +
-        ')' +
-        (n.hasIPv6Routes ? ' — IPv6 routes' : ' — no IPv6 routes');
+      title.textContent = n.transit
+        ? n.name + ' (' + n.label + ') — transit country, not monitored'
+        : n.name +
+          ' (' +
+          n.label +
+          ')' +
+          (n.hasIPv6Routes ? ' — IPv6 routes' : ' — no IPv6 routes');
 
       g.appendChild(title);
       g.appendChild(circle);
@@ -468,19 +594,25 @@
       nodeG.appendChild(g);
 
       g.addEventListener('click', function (ev) {
-        if (ev.metaKey || ev.ctrlKey) {
+        if (!n.transit && (ev.metaKey || ev.ctrlKey)) {
           window.location.href = '/country/' + n.iso;
           return;
         }
-        selectISO(n.iso, true);
+        selectISO(n.iso, !n.transit);
       });
       g.addEventListener('dblclick', function () {
-        window.location.href = '/country/' + n.iso;
+        if (!n.transit) {
+          window.location.href = '/country/' + n.iso;
+        }
       });
       g.addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter') {
           ev.preventDefault();
-          window.location.href = '/country/' + n.iso;
+          if (n.transit) {
+            selectISO(n.iso, false);
+          } else {
+            window.location.href = '/country/' + n.iso;
+          }
         } else if (ev.key === ' ') {
           ev.preventDefault();
           selectISO(n.iso, false);
@@ -610,7 +742,7 @@
     }
 
     function selectISO(iso, openOnReselect) {
-      if (openOnReselect && selectedISO === iso) {
+      if (openOnReselect && selectedISO === iso && !isTransit(iso)) {
         window.location.href = '/country/' + iso;
         return;
       }
@@ -619,6 +751,14 @@
       nodeEls.forEach(function (N) {
         if (N.n.iso === iso) {
           N.el.classList.add('is-selected');
+        }
+      });
+      linkEls.forEach(function (L) {
+        var incident = L.e.meta.a === iso || L.e.meta.b === iso;
+        if (includeTransit && !incident) {
+          L.el.classList.add('peer-graph-link--dim');
+        } else {
+          L.el.classList.remove('peer-graph-link--dim');
         }
       });
       renderPairList(iso);
@@ -633,11 +773,25 @@
         peerCount += e.pairs && e.pairs.length ? e.pairs.length : 1;
       });
       var title = (nameByISO[iso] || iso) + ' (' + iso + ')';
+      if (isTransit(iso)) {
+        detailHost.textContent =
+          title +
+          ' is a transit country, not a monitored economy. ' +
+          (peerCount === 0
+            ? 'No HE-visible peers with listed economies — see the list below.'
+            : peerCount +
+              ' ASN peer pair' +
+              (peerCount === 1 ? '' : 's') +
+              ' listed below.');
+        return;
+      }
       detailHost.textContent =
         title +
         '. ' +
         (peerCount === 0
-          ? 'No HE-visible peers among other monitored economies — see the list below.'
+          ? includeTransit
+            ? 'No HE-visible peers among listed economies or transit countries — see the list below.'
+            : 'No HE-visible peers among other monitored economies — see the list below.'
           : peerCount +
             ' ASN peer pair' +
             (peerCount === 1 ? '' : 's') +

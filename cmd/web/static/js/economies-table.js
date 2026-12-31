@@ -14,6 +14,7 @@
     domains: 'data-sort-domains',
     deploy: 'data-sort-deploy',
     apnic: 'data-sort-apnic',
+    asn: 'data-sort-asn',
     atlas: 'data-sort-atlas',
   };
 

@@ -466,6 +466,47 @@ h2 { font-size: 1.15rem; margin-top: 1.5rem; }
 .peer-graph-legend-dual {
   color: #1d4ed8;
 }
+.peer-graph-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin: 0.55rem 0 0.35rem;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid #cfe0f0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f7fafc;
+}
+.peer-graph-scope__btn {
+  appearance: none;
+  margin: 0;
+  padding: 0.4rem 0.85rem;
+  border: none;
+  border-right: 1px solid #cfe0f0;
+  background: transparent;
+  color: #334155;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.3;
+}
+.peer-graph-scope__btn:last-child {
+  border-right: none;
+}
+.peer-graph-scope__btn:hover {
+  background: #eef4f9;
+}
+.peer-graph-scope__btn[aria-checked="true"] {
+  background: #1e3a5f;
+  color: #fff;
+}
+.peer-graph-scope__btn:focus-visible {
+  outline: 2px solid #0066cc;
+  outline-offset: -2px;
+  z-index: 1;
+}
 .peer-graph-link {
   fill: none;
 }
@@ -492,6 +533,17 @@ h2 { font-size: 1.15rem; margin-top: 1.5rem; }
 .peer-graph-node--v4 .peer-graph-node__dot {
   fill: rgba(220, 38, 38, 0.2);
   stroke: rgba(185, 28, 28, 0.9);
+}
+.peer-graph-node--transit .peer-graph-node__dot {
+  fill: rgba(100, 116, 139, 0.28);
+  stroke: rgba(51, 65, 85, 0.95);
+}
+.peer-graph-node--transit.is-selected .peer-graph-node__dot {
+  fill: rgba(100, 116, 139, 0.48);
+  stroke: #1e293b;
+}
+.peer-graph-link--dim {
+  opacity: 0.18;
 }
 .peer-graph-node.is-selected .peer-graph-node__dot {
   stroke-width: 2.75;
@@ -806,6 +858,11 @@ h2 { font-size: 1.15rem; margin-top: 1.5rem; }
 .economies-table td.economies-pct {
   font-weight: 600;
 }
+.economies-table td.economies-pct--low-n::after {
+  content: " †";
+  font-weight: 500;
+  color: #64748b;
+}
 
 .economies-table tbody tr:last-child td {
   border-bottom: none;
@@ -884,6 +941,7 @@ h2 { font-size: 1.15rem; margin-top: 1.5rem; }
   align-items: flex-start;
 }
 .stat-label { font-size: 0.75rem; color: #555; text-transform: uppercase; letter-spacing: 0.04em; }
+.stat-label--keep-case { text-transform: none; }
 .stat-value { font-size: 1.5rem; font-weight: 600; }
 .stat-value--pct {
   display: inline-block;

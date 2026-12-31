@@ -6,6 +6,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/pacific-monitor/pacific-monitor/internal/model"
 )
 
 func TestASNCache_saveLoadFresh(t *testing.T) {
@@ -89,5 +91,41 @@ func TestEnsureASNCache_hitSkipBudget(t *testing.T) {
 	_, err = EnsureASNCache(context.Background(), 101, nil, CacheOptions{Dir: dir, TTL: time.Hour, SkipFetch: true}, &CacheStats{})
 	if err == nil {
 		t.Fatal("expected miss error when skip fetch")
+	}
+}
+
+func TestApplyCachedPeersToTable(t *testing.T) {
+	he := &model.BGPHETable{Networks: []model.BGPHENetworkRow{
+		{ASNNumber: 23917, RoutesV6: 1},
+		{ASNNumber: 14593, HERoutesGlobal: true},
+	}}
+	filled := ApplyCachedPeersToTable(he, map[int]*ASNCacheRecord{
+		23917: {PeersV4: []int{9241}, PeersV6: []int{}},
+	})
+	if filled != 1 {
+		t.Fatalf("filled=%d", filled)
+	}
+	if !he.Networks[0].HEPeersKnown || he.Networks[0].PeersV4 != 1 || he.Networks[0].PeersV6 != 0 {
+		t.Fatalf("AS23917 peers: %+v", he.Networks[0])
+	}
+	if he.Networks[1].HEPeersKnown {
+		t.Fatalf("missing cache should stay unknown: %+v", he.Networks[1])
+	}
+}
+
+func TestApplyPeerCountsFromGraph_skipsIncomplete(t *testing.T) {
+	networks := []model.BGPHENetworkRow{{ASNNumber: 23917}}
+	ApplyPeerCountsFromGraph(networks, &model.BGPHEIPv6PeerGraph{
+		Incomplete: true,
+		Nodes:      []model.BGPHEIPv6PeerNode{{ASNNumber: 23917, PeersV4Total: 1, PeersV6Total: 0}},
+	})
+	if networks[0].HEPeersKnown {
+		t.Fatal("incomplete graph should not invent peer counts")
+	}
+	ApplyPeerCountsFromGraph(networks, &model.BGPHEIPv6PeerGraph{
+		Nodes: []model.BGPHEIPv6PeerNode{{ASNNumber: 23917, PeersV4Total: 1, PeersV6Total: 0}},
+	})
+	if !networks[0].HEPeersKnown || networks[0].PeersV4 != 1 || networks[0].PeersV6 != 0 {
+		t.Fatalf("complete graph: %+v", networks[0])
 	}
 }

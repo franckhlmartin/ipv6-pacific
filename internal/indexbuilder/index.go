@@ -17,8 +17,9 @@ import (
 )
 
 // Rebuild scans data/countries/*.json and writes data/index.json.
-// Also projects country_peer_graph from HE country ASN sets + DATA_DIR/cache/he_asn (cache-only).
-func Rebuild(dataDir string, pacific *config.PacificList) error {
+// Also projects country_peer_graph from HE country ASN sets + DATA_DIR/cache/he_asn
+// and optional transit listings in DATA_DIR/cache/he_country (cache-only).
+func Rebuild(dataDir string, pacific *config.PacificList, transit *config.TransitList) error {
 	meta := map[string]config.PacificCountry{}
 	for _, c := range pacific.Countries {
 		meta[strings.ToUpper(c.ISO2)] = c
@@ -73,6 +74,17 @@ func Rebuild(dataDir string, pacific *config.PacificList) error {
 			DeploymentScorePct: scoring.EconomyDeploymentScorePct(cf.Domains),
 			APNICLabs:          cf.APNICLabs,
 			RipeAtlas:          ripeatlas.IndexSummary(cf.RipeAtlas),
+		}
+		if cf.BGPHurricaneElectric != nil {
+			networks := append([]model.BGPHENetworkRow(nil), cf.BGPHurricaneElectric.Networks...)
+			bgphe.ApplyASNCachePeersToNetworks(dataDir, networks)
+			bgphe.ApplyPeerCountsFromGraph(networks, cf.BGPHurricaneElectric.IPv6PeerGraph)
+			listed, withV6, known := bgphe.ASNIPv6Coverage(networks)
+			ic.ListedASNCount = listed
+			ic.IPv6ASNCount = withV6
+			if known > 0 {
+				ic.ASNIPv6Pct = bgphe.ASNIPv6Pct(listed, withV6)
+			}
 		}
 		if m, ok := meta[iso]; ok {
 			if m.Name != "" {
@@ -130,11 +142,11 @@ func Rebuild(dataDir string, pacific *config.PacificList) error {
 		CollectorVersion: model.CollectorVersion,
 		Countries:        list,
 	}
-	idx.CountryPeerGraph = buildRegionalPeerGraph(dataDir, economies, prevGraph)
+	idx.CountryPeerGraph = buildRegionalPeerGraph(dataDir, economies, transit, prevGraph)
 	return storage.WriteJSON(idxPath, idx)
 }
 
-func buildRegionalPeerGraph(dataDir string, economies []bgphe.EconomyASNInput, prev *model.CountryPeerGraph) *model.CountryPeerGraph {
+func buildRegionalPeerGraph(dataDir string, economies []bgphe.EconomyASNInput, transit *config.TransitList, prev *model.CountryPeerGraph) *model.CountryPeerGraph {
 	if skipHEPeerGraph() {
 		return prev
 	}
@@ -160,8 +172,37 @@ func buildRegionalPeerGraph(dataDir string, economies []bgphe.EconomyASNInput, p
 		records[asn] = rec
 	}
 	ttl := bgphe.HEASNCacheTTLFromEnv()
-	candidate := bgphe.BuildCountryPeerGraph(economies, records, ttl, time.Now().UTC())
+	transitInputs, transitIncomplete := loadTransitInputs(dataDir, transit)
+	candidate := bgphe.BuildCountryPeerGraphWithTransit(economies, records, ttl, time.Now().UTC(), transitInputs, transitIncomplete)
 	return bgphe.ResolveCountryPeerGraph(candidate, prev)
+}
+
+func loadTransitInputs(dataDir string, transit *config.TransitList) ([]bgphe.TransitCountryInput, bool) {
+	if transit == nil || len(transit.Countries) == 0 {
+		return nil, false
+	}
+	dir := bgphe.CountryListingCacheDir(dataDir)
+	out := make([]bgphe.TransitCountryInput, 0, len(transit.Countries))
+	incomplete := false
+	for _, c := range transit.Countries {
+		iso := strings.ToUpper(strings.TrimSpace(c.ISO2))
+		if iso == "" {
+			continue
+		}
+		in := bgphe.TransitCountryInput{ISO2: iso, Name: c.Name}
+		if len(c.Centroid) == 2 {
+			in.Centroid = []float64{c.Centroid[0], c.Centroid[1]}
+		}
+		rec, err := bgphe.LoadCountryListingCache(dir, iso)
+		if err != nil || rec == nil {
+			incomplete = true
+			out = append(out, in)
+			continue
+		}
+		in.Networks = bgphe.NetworksFromListing(rec)
+		out = append(out, in)
+	}
+	return out, incomplete
 }
 
 func skipHEPeerGraph() bool {

@@ -122,6 +122,78 @@ func EnsureASNCachesForNetworks(ctx context.Context, networks []model.BGPHENetwo
 	return out, ctx.Err()
 }
 
+// ApplyCachedPeersToTable copies HE ASN-page peer counts onto every network row.
+// Missing cache leaves HEPeersKnown false so the UI can show an em dash instead of 0.
+func ApplyCachedPeersToTable(he *model.BGPHETable, records map[int]*ASNCacheRecord) (filled int) {
+	if he == nil {
+		return 0
+	}
+	for i := range he.Networks {
+		row := &he.Networks[i]
+		if row.ASNNumber <= 0 {
+			continue
+		}
+		rec := records[row.ASNNumber]
+		if rec == nil {
+			row.HEPeersKnown = false
+			continue
+		}
+		row.PeersV4 = len(rec.PeersV4)
+		row.PeersV6 = len(rec.PeersV6)
+		row.HEPeersKnown = true
+		filled++
+	}
+	return filled
+}
+
+// ApplyASNCachePeersToNetworks fills unknown peer counts from DATA_DIR/cache/he_asn.
+func ApplyASNCachePeersToNetworks(dataDir string, networks []model.BGPHENetworkRow) {
+	if strings.TrimSpace(dataDir) == "" || len(networks) == 0 {
+		return
+	}
+	dir := ASNCacheDir(dataDir)
+	for i := range networks {
+		row := &networks[i]
+		if row.HEPeersKnown || row.ASNNumber <= 0 {
+			continue
+		}
+		rec, err := LoadASNCache(dir, row.ASNNumber)
+		if err != nil || rec == nil {
+			continue
+		}
+		row.PeersV4 = len(rec.PeersV4)
+		row.PeersV6 = len(rec.PeersV6)
+		row.HEPeersKnown = true
+	}
+}
+
+// ApplyPeerCountsFromGraph fills unknown peer counts from a complete country peer graph.
+// Incomplete graphs may store 0 totals for cache misses, so those stay unknown.
+func ApplyPeerCountsFromGraph(networks []model.BGPHENetworkRow, g *model.BGPHEIPv6PeerGraph) {
+	if g == nil || g.Incomplete {
+		return
+	}
+	byASN := make(map[int]model.BGPHEIPv6PeerNode, len(g.Nodes))
+	for _, n := range g.Nodes {
+		if n.ASNNumber > 0 {
+			byASN[n.ASNNumber] = n
+		}
+	}
+	for i := range networks {
+		row := &networks[i]
+		if row.HEPeersKnown || row.ASNNumber <= 0 {
+			continue
+		}
+		n, ok := byASN[row.ASNNumber]
+		if !ok {
+			continue
+		}
+		row.PeersV4 = n.PeersV4Total
+		row.PeersV6 = n.PeersV6Total
+		row.HEPeersKnown = true
+	}
+}
+
 // ApplyCachedRoutesToTable fills HERoutesNA rows from cache records.
 func ApplyCachedRoutesToTable(he *model.BGPHETable, records map[int]*ASNCacheRecord) (filled int) {
 	if he == nil || len(records) == 0 {

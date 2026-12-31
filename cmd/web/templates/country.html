@@ -29,7 +29,8 @@
       <div class="stat"><span class="stat-label">Web (operational)</span><span class="stat-value">{{.Summary.Web}}</span></div>
       <div class="stat"><span class="stat-label">DNSSEC</span><span class="stat-value">{{.Summary.DNSSEC}}</span></div>
       <div class="stat"><span class="stat-label">Economy score</span><span class="stat-value stat-value--pct" data-pct="{{if .HasResults}}{{printf "%.6f" .EconomyScorePct}}{{end}}">{{if .HasResults}}{{printf "%.1f" .EconomyScorePct}}%{{else}}—{{end}}</span></div>
-      <div class="stat"><span class="stat-label">IPv6 pref. %</span><span class="stat-value stat-value--pct" data-pct="{{if .Country.APNICLabs}}{{printf "%.6f" .Country.APNICLabs.PreferredPct}}{{end}}">{{if .Country.APNICLabs}}{{printf "%.2f" .Country.APNICLabs.PreferredPct}}%{{else}}—{{end}}</span></div>
+      <div class="stat"><span class="stat-label stat-label--keep-case">IPv6 pref. %</span><span class="stat-value stat-value--pct" data-pct="{{if .Country.APNICLabs}}{{printf "%.6f" .Country.APNICLabs.PreferredPct}}{{end}}">{{if .Country.APNICLabs}}{{printf "%.2f" .Country.APNICLabs.PreferredPct}}%{{else}}—{{end}}</span></div>
+      <div class="stat"><span class="stat-label stat-label--keep-case">ASN IPv6 %</span><span class="stat-value stat-value--pct" data-pct="{{if .HasASNIPv6Pct}}{{printf "%.6f" .ASNIPv6Pct}}{{end}}" title="{{if .HasASNIPv6Pct}}{{.IPv6ASNCount}} of {{.ListedASNCount}} HE-listed ASNs have IPv6 BGP peers{{end}}">{{if .HasASNIPv6Pct}}{{printf "%.1f" .ASNIPv6Pct}}%{{else}}—{{end}}</span></div>
     </section>
 
     {{if .Country.APNICLabs}}
@@ -63,7 +64,7 @@
       {{$atlas := .Country.RipeAtlas}}
       {{$networks := .BGPNetworks}}
       <h2 id="bgphe-heading">BGP networks (routing visibility)</h2>
-      <p class="meta bgphe-lead">Combines <strong>Hurricane Electric</strong> BGP route visibility with per-ASN <strong>IPv6 preferred</strong> from <a href="https://stats.labs.apnic.net/ipv6/{{.ISO}}" target="_blank" rel="noopener">APNIC Labs</a> for economy {{.ISO}}. <strong>IPv6 pref. %</strong> is always <strong>country-scoped</strong> (APNIC’s economy page for {{.ISO}})—including Starlink and other ASNs that appear only on that list. Rows on the HE <em>country</em> listing are <strong>green</strong> only when IPv6 routes are announced; <strong>red</strong> when IPv4-only. ASNs listed only by APNIC are marked “APNIC Labs only”; ASNs seen only on <strong>RIPE Atlas</strong> probes are marked “RIPE Atlas only”. When an ASN is missing from the HE country listing, route counts are taken from its HE ASN page (<code>bgp.he.net/AS…</code>) and marked <strong>global</strong> (worldwide announced prefixes, not limited to this economy).</p>
+      <p class="meta bgphe-lead">Combines <strong>Hurricane Electric</strong> BGP route visibility with per-ASN <strong>IPv6 preferred</strong> from <a href="https://stats.labs.apnic.net/ipv6/{{.ISO}}" target="_blank" rel="noopener">APNIC Labs</a> for economy {{.ISO}}. <strong>IPv6 pref. %</strong> is always <strong>country-scoped</strong> (APNIC’s economy page for {{.ISO}})—including Starlink and other ASNs that appear only on that list. Rows are <strong>green</strong> when Hurricane Electric observes at least one IPv6 BGP peer for that ASN; <strong>red</strong> when none are observed. ASNs listed only by APNIC are marked “APNIC Labs only”; ASNs seen only on <strong>RIPE Atlas</strong> probes are marked “RIPE Atlas only”. When an ASN is missing from the HE country listing, route counts are taken from its HE ASN page (<code>bgp.he.net/AS…</code>) and marked <strong>global</strong> (worldwide announced prefixes, not limited to this economy). <strong>IPv4 BGP peers</strong> and <strong>IPv6 BGP peers</strong> are HE “BGP Peers Observed” counts from that ASN page.</p>
       <div class="table-wrap">
         <table class="bgphe-table sortable-table" aria-labelledby="bgphe-heading">
           <caption class="bgphe-caption">BGP and APNIC per-ASN data for {{.Name}} ({{.ISO}}).{{if $he}}{{if $he.SourceURL}} <a href="{{$he.SourceURL}}" target="_blank" rel="noopener">Hurricane Electric</a>.{{end}}{{if $he.APNICStatsSourceURL}} <a href="{{$he.APNICStatsSourceURL}}" target="_blank" rel="noopener">APNIC Labs stats</a>.{{end}}{{end}}</caption>
@@ -90,27 +91,37 @@
                 </button>
               </th>
               <th scope="col" class="sortable">
-                <button type="button" class="sort-trigger" data-sort-index="4" data-sort-mode="number" title="Sort by IPv4 routes (HE country listing, or global ASN page when marked)">
+                <button type="button" class="sort-trigger" data-sort-index="4" data-sort-mode="number" title="Sort by HE BGP Peers Observed (IPv4)">
+                  <span class="sort-trigger__label">IPv4 BGP peers</span><span class="sort-indicator" aria-hidden="true"></span>
+                </button>
+              </th>
+              <th scope="col" class="sortable">
+                <button type="button" class="sort-trigger" data-sort-index="5" data-sort-mode="number" title="Sort by HE BGP Peers Observed (IPv6)">
+                  <span class="sort-trigger__label">IPv6 BGP peers</span><span class="sort-indicator" aria-hidden="true"></span>
+                </button>
+              </th>
+              <th scope="col" class="sortable">
+                <button type="button" class="sort-trigger" data-sort-index="6" data-sort-mode="number" title="Sort by IPv4 routes (HE country listing, or global ASN page when marked)">
                   <span class="sort-trigger__label">IPv4 routes</span><span class="sort-indicator" aria-hidden="true"></span>
                 </button>
               </th>
               <th scope="col" class="sortable">
-                <button type="button" class="sort-trigger" data-sort-index="5" data-sort-mode="number" title="Sort by IPv6 routes (HE country listing, or global ASN page when marked)">
+                <button type="button" class="sort-trigger" data-sort-index="7" data-sort-mode="number" title="Sort by IPv6 routes (HE country listing, or global ASN page when marked)">
                   <span class="sort-trigger__label">IPv6 routes</span><span class="sort-indicator" aria-hidden="true"></span>
                 </button>
               </th>
               <th scope="col" class="sortable">
-                <button type="button" class="sort-trigger" data-sort-index="6" data-sort-mode="number" title="Sort by IPv6 visibility (HE country listing, or global ASN page when marked)">
+                <button type="button" class="sort-trigger" data-sort-index="8" data-sort-mode="number" title="Sort by IPv6 visibility (HE country listing, or global ASN page when marked)">
                   <span class="sort-trigger__label">IPv6 routes?</span><span class="sort-indicator" aria-hidden="true"></span>
                 </button>
               </th>
               <th scope="col" class="sortable">
-                <button type="button" class="sort-trigger" data-sort-index="7" data-sort-mode="number" title="Sort by RPKI score (click again to reverse)">
+                <button type="button" class="sort-trigger" data-sort-index="9" data-sort-mode="number" title="Sort by RPKI score (click again to reverse)">
                   <span class="sort-trigger__label">RPKI %</span><span class="sort-indicator" aria-hidden="true"></span>
                 </button>
               </th>
               <th scope="col" class="sortable">
-                <button type="button" class="sort-trigger" data-sort-index="8" title="Sort by RPKI status (click again to reverse)">
+                <button type="button" class="sort-trigger" data-sort-index="10" title="Sort by RPKI status (click again to reverse)">
                   <span class="sort-trigger__label">RPKI status</span><span class="sort-indicator" aria-hidden="true"></span>
                 </button>
               </th>
@@ -134,6 +145,8 @@
               </td>
               <td>{{.Name}}</td>
               <td data-sort-value="{{printf "%.6f" .IPv6PreferredPct}}" title="APNIC Labs IPv6 preferred for economy {{$.ISO}} (country-scoped)">{{printf "%.2f" .IPv6PreferredPct}}%</td>
+              <td data-sort-value="{{if .HEPeersKnown}}{{.PeersV4}}{{else}}-1{{end}}" title="Hurricane Electric BGP Peers Observed (v4) from bgp.he.net/{{.ASN}}">{{if .HEPeersKnown}}{{.PeersV4}}{{else}}—{{end}}</td>
+              <td data-sort-value="{{if .HEPeersKnown}}{{.PeersV6}}{{else}}-1{{end}}" title="Hurricane Electric BGP Peers Observed (v6) from bgp.he.net/{{.ASN}}">{{if .HEPeersKnown}}{{.PeersV6}}{{else}}—{{end}}</td>
               <td data-sort-value="{{if .HERoutesNA}}-1{{else}}{{.RoutesV4}}{{end}}"{{if .HERoutesGlobal}} title="Global HE ASN page (worldwide announced prefixes, not country-scoped)"{{end}}>{{if .HERoutesNA}}N/A{{else}}{{.RoutesV4}}{{if .HERoutesGlobal}} <abbr class="scope-global" title="Global HE ASN page (worldwide announced prefixes, not country-scoped)">global</abbr>{{end}}{{end}}</td>
               <td data-sort-value="{{if .HERoutesNA}}-1{{else}}{{.RoutesV6}}{{end}}"{{if .HERoutesGlobal}} title="Global HE ASN page (worldwide announced prefixes, not country-scoped)"{{end}}>{{if .HERoutesNA}}N/A{{else}}{{.RoutesV6}}{{if .HERoutesGlobal}} <abbr class="scope-global" title="Global HE ASN page (worldwide announced prefixes, not country-scoped)">global</abbr>{{end}}{{end}}</td>
               <td data-sort-value="{{if .HERoutesNA}}-1{{else}}{{if gt .RoutesV6 0}}1{{else}}0{{end}}{{end}}"{{if .HERoutesGlobal}} title="Global HE ASN page (worldwide announced prefixes, not country-scoped)"{{end}}>{{if .HERoutesNA}}N/A{{else}}{{if gt .RoutesV6 0}}Yes{{else}}No{{end}}{{if .HERoutesGlobal}} <abbr class="scope-global" title="Global HE ASN page (worldwide announced prefixes, not country-scoped)">global</abbr>{{end}}{{end}}</td>
@@ -182,6 +195,7 @@
         {{- if $he.APNICStatsSourceURL -}}<br>APNIC Labs per-ASN snapshot {{$he.APNICStatsFetchedAt.Format "2006-01-02 15:04"}} UTC (<a href="{{$he.APNICStatsSourceURL}}" target="_blank" rel="noopener">stats.labs.apnic.net</a>) — <strong>IPv6 pref. %</strong> is country-scoped for {{.ISO}}.{{end}}
         {{- end}}
         <br>Route counts marked <abbr class="scope-global" title="Worldwide announced prefixes from bgp.he.net/AS…">global</abbr> come from the ASN’s HE page (not the country listing).
+        <br><strong>IPv4 BGP peers</strong> / <strong>IPv6 BGP peers</strong> are Hurricane Electric <em>BGP Peers Observed</em> counts from each ASN page (worldwide adjacencies HE can see).
         <br>RPKI columns use <a href="https://stat.ripe.net/docs/data-api/api-endpoints/rpki-validation" target="_blank" rel="noopener">RIPEstat</a> on a sample of announced prefixes (not exhaustive ROA coverage).
         {{- if $atlas -}}
         <br>RIPE Atlas census {{$atlas.FetchedAt.Format "2006-01-02 15:04"}} UTC (<a href="https://atlas.ripe.net/" target="_blank" rel="noopener">atlas.ripe.net</a>).
@@ -193,7 +207,7 @@
       {{if .HasIPv6PeerGraph}}
       <section id="ipv6-peer-graph" class="peer-graph" aria-labelledby="peer-graph-heading" data-peer-graph>
         <h3 id="peer-graph-heading">In-economy peering (among listed ASNs)</h3>
-        <p class="meta peer-graph-lead">Shows which ASNs on this economy’s list HE observes as peers <strong>of each other</strong>—a view of local interconnect among operators here, rather than only reaching each other via a third party in another country. <strong class="peer-graph-legend-v6">Green = IPv6 only</strong>; <strong class="peer-graph-legend-v4">red = IPv4 only</strong>; <strong class="peer-graph-legend-dual">blue = IPv4+IPv6</strong>. Node fill matches the BGP table (green = announces IPv6 routes). HE routing visibility only—not proof of bilateral contracts, path quality, or that traffic stays on-island. Not used in deployment scores.</p>
+        <p class="meta peer-graph-lead">Shows which ASNs on this economy’s list HE observes as peers <strong>of each other</strong>—a view of local interconnect among operators here, rather than only reaching each other via a third party in another country. <strong class="peer-graph-legend-v6">Green = IPv6 only</strong>; <strong class="peer-graph-legend-v4">red = IPv4 only</strong>; <strong class="peer-graph-legend-dual">blue = IPv4+IPv6</strong>. Node fill matches the BGP table (green = at least one IPv6 BGP peer observed). HE routing visibility only—not proof of bilateral contracts, path quality, or that traffic stays on-island. Not used in deployment scores.</p>
         {{if .PeerGraphIncomplete}}
         <p class="meta peer-graph-banner" role="status">Snapshot may be incomplete (cache miss, fetch errors, or fetch budget).</p>
         {{end}}
@@ -366,6 +380,7 @@
         <li class="legend-list__item"><span>IPv6 pref. %:</span> <span>Country-scoped — APNIC Labs economy page for this ISO2 (e.g. Starlink preference among measurements in this economy).</span></li>
         <li class="legend-list__item"><span>IPv4/IPv6 routes (unmarked):</span> <span>From the HE country listing for this economy.</span></li>
         <li class="legend-list__item"><span>Routes marked <abbr class="scope-global" title="Worldwide announced prefixes">global</abbr>:</span> <span>From the ASN’s HE page (<code>bgp.he.net/AS…</code>) — worldwide announced prefixes, not limited to this economy.</span></li>
+        <li class="legend-list__item"><span>IPv4 / IPv6 BGP peers:</span> <span>HE <em>BGP Peers Observed</em> on <code>bgp.he.net/AS…</code>. <strong>ASN IPv6 %</strong> is the share of HE country-listed ASNs with at least one IPv6 BGP peer.</span></li>
         <li class="legend-list__item"><span>In-economy peering graph:</span> <span>HE-visible peers <em>among ASNs listed for this economy</em> (green = IPv6 only, red = IPv4 only, blue = both)—suggests local peering vs relying only on offshore third parties. Not interconnect health or score input.</span></li>
       </ul>
     </section>

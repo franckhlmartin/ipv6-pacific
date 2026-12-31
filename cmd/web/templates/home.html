@@ -34,6 +34,8 @@
                 data-metric="pref" title="APNIC Labs IPv6 preferred">IPv6 pref. %</button>
         <button type="button" class="eez-map-metric__btn" role="radio" aria-checked="false"
                 data-metric="deploy" title="Mean RowScore / 4">Deploy %</button>
+        <button type="button" class="eez-map-metric__btn" role="radio" aria-checked="false"
+                data-metric="asn" title="Share of HE country-listed ASNs with IPv6 BGP peers">ASN IPv6 %</button>
       </div>
     </section>
     {{end}}
@@ -42,6 +44,7 @@
       <h2>Economies</h2>
       <p class="meta economies-contrib">Want to suggest a new domain? Submit a pull request for those files in <a href="https://github.com/franckhlmartin/ipv6-pacific/tree/main/config/domains"><code>config/domains</code></a>.
         Help measurement coverage: <a href="https://atlas.ripe.net/docs/getting-started/become-a-host/" target="_blank" rel="noopener">How to host an Atlas probe</a>.</p>
+      <p class="meta" id="economies-metrics-note"><strong>IPv6 pref. %</strong> is APNIC Labs user capability. <strong>ASN IPv6 %</strong> is the share of Hurricane Electric country-listed ASNs with at least one IPv6 BGP peer observed by HE (APNIC-only, Atlas-only, and global-enrich rows omitted). A <strong>†</strong> marks economies with fewer than 5 HE-listed ASNs. <strong>Deploy %</strong> is the curated domain DNS/Mail/Web/DNSSEC score. These percentages answer different questions and are not a certification.</p>
       {{if .Index.Countries}}
       <div class="economies-table-wrap">
         <table class="economies-table" id="economies-table">
@@ -63,6 +66,9 @@
               <th scope="col" class="col-num economies-th-pct" data-sort-col="apnic" aria-sort="none">
                 <button type="button" class="economies-sort-btn" data-sort-col="apnic" title="APNIC Labs IPv6 preferred">IPv6 pref. %</button>
               </th>
+              <th scope="col" class="col-num economies-th-pct" data-sort-col="asn" aria-sort="none">
+                <button type="button" class="economies-sort-btn" data-sort-col="asn" title="Share of HE country-listed ASNs with IPv6 BGP peers">ASN IPv6 %</button>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -72,12 +78,14 @@
               data-sort-domains="{{.DomainCount}}"
               data-sort-atlas="{{if .RipeAtlas}}{{.RipeAtlas.Connected}}{{end}}"
               data-sort-deploy="{{printf "%.6f" .DeploymentScorePct}}"
-              data-sort-apnic="{{if .APNICLabs}}{{printf "%.6f" .APNICLabs.PreferredPct}}{{end}}">
+              data-sort-apnic="{{if .APNICLabs}}{{printf "%.6f" .APNICLabs.PreferredPct}}{{end}}"
+              data-sort-asn="{{if .HasASNIPv6Pct}}{{printf "%.6f" .ASNIPv6PctValue}}{{end}}">
               <td><a href="/country/{{.ISO2}}">{{.Name}}</a> <span class="economies-iso">({{.ISO2}})</span></td>
               <td class="col-num">{{.DomainCount}}</td>
               <td class="col-num">{{if .RipeAtlas}}<a href="/country/{{.ISO2}}#atlas-heading" title="{{.RipeAtlas.Connected}} connected of {{.RipeAtlas.Total}}">{{.RipeAtlas.Connected}}</a>{{else}}—{{end}}</td>
               <td class="col-num economies-pct" data-pct="{{if gt .DomainCount 0}}{{printf "%.6f" .DeploymentScorePct}}{{end}}">{{if gt .DomainCount 0}}{{printf "%.1f" .DeploymentScorePct}}%{{else}}—{{end}}</td>
               <td class="col-num economies-pct" data-pct="{{if .APNICLabs}}{{printf "%.6f" .APNICLabs.PreferredPct}}{{end}}">{{if .APNICLabs}}{{printf "%.2f" .APNICLabs.PreferredPct}}%{{else}}—{{end}}</td>
+              <td class="col-num economies-pct{{if and .HasASNIPv6Pct (lt .ListedASNCount 5)}} economies-pct--low-n{{end}}" data-pct="{{if .HasASNIPv6Pct}}{{printf "%.6f" .ASNIPv6PctValue}}{{end}}" title="{{if .HasASNIPv6Pct}}{{.IPv6ASNCount}} of {{.ListedASNCount}} HE-listed ASNs have IPv6 BGP peers{{if lt .ListedASNCount 5}}; low ASN count{{end}}{{end}}">{{if .HasASNIPv6Pct}}{{printf "%.1f" .ASNIPv6PctValue}}%{{else}}—{{end}}</td>
             </tr>
             {{end}}
           </tbody>
@@ -91,7 +99,11 @@
     {{if .HasCountryPeerGraph}}
     <section id="country-peer-graph" class="peer-graph country-peer-graph" aria-labelledby="country-peer-graph-heading" data-country-peer-graph>
       <h2 id="country-peer-graph-heading">HE-visible peering among economies</h2>
-      <p class="meta peer-graph-lead">Shows which monitored economies have Hurricane Electric–visible peering between ASNs on each economy’s <strong>HE country listing</strong> (not APNIC-only or Atlas-only rows). Circles are placed near each economy’s position on the EEZ map above. <strong class="peer-graph-legend-v6">Green edges = IPv6 only</strong>; <strong class="peer-graph-legend-v4">red = IPv4 only</strong>; <strong class="peer-graph-legend-dual">blue = IPv4+IPv6</strong>. Node fill is <strong class="peer-graph-legend-v6">green</strong> when that economy has any HE-listed ASN announcing IPv6 routes, otherwise <strong class="peer-graph-legend-v4">red</strong>. Routing visibility estimates only—not interconnect health, bilateral contracts, path quality, or that traffic stays in-region. Not used in deployment scores.</p>
+      <p class="meta peer-graph-lead">Shows which monitored economies have Hurricane Electric–visible peering between ASNs on each economy’s <strong>HE country listing</strong> (not APNIC-only or Atlas-only rows). Circles are placed near each economy’s position on the EEZ map above. <strong class="peer-graph-legend-v6">Green edges = IPv6 only</strong>; <strong class="peer-graph-legend-v4">red = IPv4 only</strong>; <strong class="peer-graph-legend-dual">blue = IPv4+IPv6</strong>. Node fill is <strong class="peer-graph-legend-v6">green</strong> when that economy has any HE-listed ASN announcing IPv6 routes, otherwise <strong class="peer-graph-legend-v4">red</strong>. Optional <strong>transit countries</strong> (rounded squares, slate) are curated third parties such as AU, NZ, or US — not monitored economies. Routing visibility estimates only—not interconnect health, bilateral contracts, path quality, or that traffic stays in-region. Not used in deployment scores.</p>
+      <div class="peer-graph-scope" role="radiogroup" aria-label="Peer graph scope">
+        <button type="button" class="peer-graph-scope__btn" role="radio" aria-checked="true" data-peer-scope="listed">Listed economies</button>
+        <button type="button" class="peer-graph-scope__btn" role="radio" aria-checked="false" data-peer-scope="transit">Include transit countries</button>
+      </div>
       {{if .CountryPeerGraphIncomplete}}
       <p class="meta peer-graph-banner" role="status">Snapshot may be incomplete (ASN peer cache miss).</p>
       {{end}}
@@ -103,7 +115,7 @@
       {{end}}
       <h3 class="peer-graph-list-title">Economy pairs (text)</h3>
       <div class="peer-graph-list" data-peer-graph-list></div>
-      <p class="meta peer-graph-foot">Source: HE country listings plus ASN peer tables (<code>#table_peers4</code> / <code>#table_peers6</code>). An edge means at least one distinct HE country-listed ASN in each economy is observed as a peer, with matching route announcements in that family. Missing edge ≠ no peering; presence ≠ policy, capacity, or on-island traffic. Shared ASN peer cache TTL {{.CountryPeerGraphCacheTTL}}. Not used in scores.</p>
+      <p class="meta peer-graph-foot">Source: HE country listings plus ASN peer tables (<code>#table_peers4</code> / <code>#table_peers6</code>). An edge means at least one distinct HE country-listed ASN in each economy is observed as a peer, with matching route announcements in that family. Transit mode maps those peers onto curated HE country listings for third-party countries. Missing edge ≠ no peering; presence ≠ policy, capacity, or on-island traffic. Shared ASN peer cache TTL {{.CountryPeerGraphCacheTTL}}. Not used in scores.</p>
     </section>
     <script nonce="{{.Nonce}}">window.__COUNTRY_PEER_GRAPH__ = {{.CountryPeerGraphJSON}};</script>
     {{end}}

@@ -43,6 +43,27 @@ func TestRegionIDFromEnv(t *testing.T) {
 	}
 }
 
+func TestLoadTransitPacific(t *testing.T) {
+	root := findRepoRoot(t)
+	list, err := LoadTransit(root, "pacific")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Countries) < 3 {
+		t.Fatalf("pacific transit countries: %d", len(list.Countries))
+	}
+	seen := map[string]bool{}
+	for _, c := range list.Countries {
+		seen[c.ISO2] = true
+		if c.Name == "" || len(c.Centroid) != 2 {
+			t.Fatalf("transit row incomplete: %+v", c)
+		}
+	}
+	if !seen["AU"] || !seen["NZ"] || !seen["US"] {
+		t.Fatalf("expected AU NZ US in pacific transit: %+v", list.Countries)
+	}
+}
+
 func TestDefaultDataDir(t *testing.T) {
 	if got := DefaultDataDir("pacific"); got != filepath.Join("data", "pacific") {
 		t.Fatalf("got %q", got)

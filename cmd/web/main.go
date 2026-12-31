@@ -559,11 +559,25 @@ func countryPage(tmpl *template.Template, w http.ResponseWriter, r *http.Request
 	scoreLegend := scoring.CountryScoreLegend()
 	bgpNetworks := ripeatlas.NetworksWithAtlasASNs(cf.BGPHurricaneElectric, cf.RipeAtlas)
 	hasBGPHETable := len(bgpNetworks) > 0
-	atlasOrphans := ripeatlas.ProbesWithoutASN(cf.RipeAtlas)
 	var peerGraph *model.BGPHEIPv6PeerGraph
 	if cf.BGPHurricaneElectric != nil {
 		peerGraph = cf.BGPHurricaneElectric.IPv6PeerGraph
 	}
+	bgphe.ApplyPeerCountsFromGraph(bgpNetworks, peerGraph)
+	listedASN, ipv6ASN := 0, 0
+	asnIPv6Pct := 0.0
+	hasASNIPv6Pct := false
+	if len(bgpNetworks) > 0 {
+		listed, withV6, known := bgphe.ASNIPv6Coverage(bgpNetworks)
+		listedASN, ipv6ASN = listed, withV6
+		if known > 0 {
+			if p := bgphe.ASNIPv6Pct(listedASN, ipv6ASN); p != nil {
+				asnIPv6Pct = *p
+				hasASNIPv6Pct = true
+			}
+		}
+	}
+	atlasOrphans := ripeatlas.ProbesWithoutASN(cf.RipeAtlas)
 	hasIPv6PeerGraph := peerGraph != nil
 	peerGraphJSON := template.JS("null")
 	peerGraphNodeCount := 0
@@ -607,6 +621,10 @@ func countryPage(tmpl *template.Template, w http.ResponseWriter, r *http.Request
 		"PeerGraphIncomplete": peerGraphIncomplete,
 		"PeerGraphCacheTTL":   peerGraphCacheTTL,
 		"EconomyScorePct":     economyScorePct,
+		"ListedASNCount":      listedASN,
+		"IPv6ASNCount":        ipv6ASN,
+		"HasASNIPv6Pct":       hasASNIPv6Pct,
+		"ASNIPv6Pct":          asnIPv6Pct,
 		"Generated":           cf.GeneratedAt.Format(time.RFC3339),
 		"LegendStatus":        statusLegend,
 		"LegendChecks":        checkLegend,
@@ -822,8 +840,9 @@ func dmarcInspectorURL(domain string) string {
 	return "https://dmarcian.com/dmarc-inspector/?" + v.Encode()
 }
 
-// enrichPeerGraphIPv6Routes copies current BGP table route counts onto graph nodes
+// enrichPeerGraphIPv6Routes copies current BGP table route/peer counts onto graph nodes
 // and keeps edge family flags only when both ends announce that family.
+// Node fill (has_ipv6_routes) follows IPv6 BGP peer presence so it matches the table.
 func enrichPeerGraphIPv6Routes(g *model.BGPHEIPv6PeerGraph, networks []model.BGPHENetworkRow) *model.BGPHEIPv6PeerGraph {
 	if g == nil || len(g.Nodes) == 0 {
 		return g
@@ -843,14 +862,19 @@ func enrichPeerGraphIPv6Routes(g *model.BGPHEIPv6PeerGraph, networks []model.BGP
 		row, ok := byASN[out.Nodes[i].ASNNumber]
 		if !ok {
 			hasV4[out.Nodes[i].ASNNumber] = out.Nodes[i].RoutesV4 > 0
-			hasV6[out.Nodes[i].ASNNumber] = out.Nodes[i].HasIPv6Routes
+			hasV6[out.Nodes[i].ASNNumber] = out.Nodes[i].RoutesV6 > 0
+			out.Nodes[i].HasIPv6Routes = out.Nodes[i].PeersV6Total > 0
 			continue
 		}
 		out.Nodes[i].RoutesV4 = row.RoutesV4
 		out.Nodes[i].RoutesV6 = row.RoutesV6
-		out.Nodes[i].HasIPv6Routes = !row.HERoutesNA && row.RoutesV6 > 0
+		if row.HEPeersKnown {
+			out.Nodes[i].PeersV4Total = row.PeersV4
+			out.Nodes[i].PeersV6Total = row.PeersV6
+		}
+		out.Nodes[i].HasIPv6Routes = out.Nodes[i].PeersV6Total > 0
 		hasV4[out.Nodes[i].ASNNumber] = !row.HERoutesNA && row.RoutesV4 > 0
-		hasV6[out.Nodes[i].ASNNumber] = out.Nodes[i].HasIPv6Routes
+		hasV6[out.Nodes[i].ASNNumber] = !row.HERoutesNA && row.RoutesV6 > 0
 	}
 	if len(g.Edges) == 0 {
 		return &out

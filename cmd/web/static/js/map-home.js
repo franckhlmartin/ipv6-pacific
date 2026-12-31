@@ -44,6 +44,24 @@
     return out;
   }
 
+  // ASN IPv6 % from HE country-listed coverage (asn_ipv6_pct present when listed_asn_count > 0).
+  function buildASNIPv6ByISO(indexPayload) {
+    var out = {};
+    if (!indexPayload || !indexPayload.countries) {
+      return out;
+    }
+    for (var k = 0; k < indexPayload.countries.length; k++) {
+      var row = indexPayload.countries[k];
+      if (!row || !row.iso2) {
+        continue;
+      }
+      if (typeof row.asn_ipv6_pct === 'number' && !isNaN(row.asn_ipv6_pct)) {
+        out[String(row.iso2).toUpperCase()] = row.asn_ipv6_pct;
+      }
+    }
+    return out;
+  }
+
   // Deploy % only when domain_count > 0 (parity with economies table).
   function buildDeployByISO(indexPayload) {
     var out = {};
@@ -79,11 +97,15 @@
   var activeMetric = 'pref';
   var preferredByISO = {};
   var deployByISO = {};
+  var asnIPv6ByISO = {};
   var mapReady = false;
 
   function pctForMetric(iso, metric) {
     if (metric === 'deploy') {
       return deployByISO[iso];
+    }
+    if (metric === 'asn') {
+      return asnIPv6ByISO[iso];
     }
     return preferredByISO[iso];
   }
@@ -104,6 +126,13 @@
         path.setAttribute(
           'aria-label',
           baseLabel + ' — ' + pct.toFixed(2) + '% Deploy — open monitoring page'
+        );
+      } else if (metric === 'asn') {
+        titleEl.textContent =
+          baseLabel + ' — ' + pct.toFixed(1) + '% ASN IPv6 (HE-listed ASNs with IPv6 BGP peers)';
+        path.setAttribute(
+          'aria-label',
+          baseLabel + ' — ' + pct.toFixed(1) + '% ASN IPv6 — open monitoring page'
         );
       } else {
         titleEl.textContent =
@@ -128,7 +157,7 @@
     for (var i = 0; i < linked.length; i++) {
       applyPathMetric(linked[i], metric);
     }
-    var metricLabel = metric === 'deploy' ? 'Deploy %' : 'IPv6 pref. %';
+    var metricLabel = metric === 'deploy' ? 'Deploy %' : metric === 'asn' ? 'ASN IPv6 %' : 'IPv6 pref. %';
     root.setAttribute(
       'aria-label',
       mapAriaBase
@@ -138,7 +167,7 @@
   }
 
   function setActiveMetric(metric) {
-    if (metric !== 'pref' && metric !== 'deploy') {
+    if (metric !== 'pref' && metric !== 'deploy' && metric !== 'asn') {
       return;
     }
     activeMetric = metric;
@@ -223,6 +252,7 @@
       var svgText = results[0];
       preferredByISO = buildPreferredByISO(results[1]);
       deployByISO = buildDeployByISO(results[1]);
+      asnIPv6ByISO = buildASNIPv6ByISO(results[1]);
       var parser = new DOMParser();
       var doc = parser.parseFromString(svgText, 'image/svg+xml');
       var svg = doc.documentElement;

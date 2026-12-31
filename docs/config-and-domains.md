@@ -6,6 +6,7 @@
 |------|------|
 | `config/regions.yaml` | Region registry (`REGION` env). Site name, default host, EEZ asset, about template, `dev_listen`. |
 | `config/{region}_iso2.yaml` | Economies for that region (map allowlist + collector schedule). |
+| `config/{region}_transit.yaml` | Curated third-party countries for the home peering graph (not monitored; no `/country` pages). |
 | `config/eez_title_iso_{region}.json` | EEZ SVG `<title>` text → ISO2 (browser map + OG PNG). |
 | `config/domains/{ISO2}.yaml` | Apex domains measured for that economy (scoped by active region allowlist). |
 

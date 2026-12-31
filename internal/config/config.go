@@ -42,6 +42,18 @@ type PacificList struct {
 	Countries []PacificCountry `yaml:"countries"`
 }
 
+// TransitCountry is one curated third-party country for the home peering graph.
+type TransitCountry struct {
+	ISO2     string    `yaml:"iso2"`
+	Name     string    `yaml:"name"`
+	Centroid []float64 `yaml:"centroid"`
+}
+
+// TransitList wraps config/{region}_transit.yaml.
+type TransitList struct {
+	Countries []TransitCountry `yaml:"countries"`
+}
+
 // DomainEntry is one monitored apex domain.
 type DomainEntry struct {
 	Domain       string `yaml:"domain"`
@@ -149,6 +161,46 @@ func LoadEconomies(dir, regionID string) (*PacificList, error) {
 // LoadPacific reads config/pacific_iso2.yaml (legacy helper; prefer LoadEconomies).
 func LoadPacific(dir string) (*PacificList, error) {
 	return LoadEconomies(dir, DefaultRegionID)
+}
+
+// LoadTransit reads config/{regionID}_transit.yaml. Missing file yields an empty list.
+func LoadTransit(dir, regionID string) (*TransitList, error) {
+	regionID = strings.ToLower(strings.TrimSpace(regionID))
+	if regionID == "" {
+		regionID = DefaultRegionID
+	}
+	path := filepath.Join(dir, "config", regionID+"_transit.yaml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return &TransitList{}, nil
+		}
+		return nil, err
+	}
+	var list TransitList
+	if err := yaml.Unmarshal(raw, &list); err != nil {
+		return nil, err
+	}
+	out := make([]TransitCountry, 0, len(list.Countries))
+	seen := map[string]struct{}{}
+	for _, c := range list.Countries {
+		iso := strings.ToUpper(strings.TrimSpace(c.ISO2))
+		if len(iso) != 2 || iso[0] < 'A' || iso[0] > 'Z' || iso[1] < 'A' || iso[1] > 'Z' {
+			return nil, fmt.Errorf("transit ISO2 %q invalid in %s", c.ISO2, path)
+		}
+		if _, dup := seen[iso]; dup {
+			continue
+		}
+		seen[iso] = struct{}{}
+		c.ISO2 = iso
+		c.Name = strings.TrimSpace(c.Name)
+		if c.Name == "" {
+			c.Name = iso
+		}
+		out = append(out, c)
+	}
+	list.Countries = out
+	return &list, nil
 }
 
 // ValidateNoISOOverlap ensures no ISO2 appears in more than one region's economy list.

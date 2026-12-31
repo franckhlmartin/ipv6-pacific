@@ -149,6 +149,61 @@ func TestResolveCountryPeerGraph(t *testing.T) {
 	}
 }
 
+func TestASNIPv6Coverage(t *testing.T) {
+	listed, withV6, known := ASNIPv6Coverage([]model.BGPHENetworkRow{
+		{ASNNumber: 1, RoutesV6: 2, PeersV6: 3, HEPeersKnown: true},
+		{ASNNumber: 2, RoutesV6: 1, PeersV6: 0, HEPeersKnown: true},
+		{ASNNumber: 3, RoutesV6: 9, PeersV6: 8, HEPeersKnown: true, HERoutesGlobal: true},
+		{ASNNumber: 4, RoutesV6: 1, PeersV6: 2, HEPeersKnown: true, HERoutesNA: true},
+		{ASNNumber: 5, RoutesV6: 4, PeersV6: 1},
+	})
+	if listed != 3 || withV6 != 1 || known != 2 {
+		t.Fatalf("listed=%d withV6=%d known=%d", listed, withV6, known)
+	}
+	if ASNIPv6Pct(0, 0) != nil {
+		t.Fatal("empty denominator")
+	}
+	p := ASNIPv6Pct(2, 1)
+	if p == nil || *p != 50 {
+		t.Fatalf("pct=%v", p)
+	}
+}
+
+func TestBuildCountryPeerGraph_transitHub(t *testing.T) {
+	economies := []EconomyASNInput{
+		{ISO2: "FJ", Name: "Fiji", Networks: []model.BGPHENetworkRow{
+			{ASNNumber: 45349, Name: "Telecom Fiji", RoutesV4: 4, RoutesV6: 1},
+		}},
+		{ISO2: "TK", Name: "Tokelau", Networks: []model.BGPHENetworkRow{
+			{ASNNumber: 55523, Name: "Teletok", RoutesV4: 2, RoutesV6: 1},
+		}},
+	}
+	records := map[int]*ASNCacheRecord{
+		45349: {PeersV4: []int{4637}, PeersV6: []int{4637}},
+		55523: {PeersV4: []int{4637}, PeersV6: nil},
+	}
+	transit := []TransitCountryInput{{
+		ISO2: "AU", Name: "Australia", Centroid: []float64{134, -25},
+		Networks: []model.BGPHENetworkRow{
+			{ASNNumber: 4637, Name: "Telstra", RoutesV4: 100, RoutesV6: 20},
+		},
+	}}
+	g := BuildCountryPeerGraphWithTransit(economies, records, time.Hour, time.Time{}, transit, false)
+	if g == nil || g.Incomplete {
+		t.Fatalf("graph: %+v", g)
+	}
+	roles := map[string]string{}
+	for _, n := range g.Nodes {
+		roles[n.ISO2] = n.Role
+	}
+	if roles["FJ"] != PeerRoleListed || roles["AU"] != PeerRoleTransit {
+		t.Fatalf("roles: %+v", g.Nodes)
+	}
+	if len(g.Edges) != 2 {
+		t.Fatalf("want FJ-AU and TK-AU, got %+v", g.Edges)
+	}
+}
+
 func TestHECountryListed(t *testing.T) {
 	if !HECountryListed(model.BGPHENetworkRow{ASNNumber: 1}) {
 		t.Fatal("plain HE row")

@@ -60,16 +60,20 @@ func main() {
 	if err != nil {
 		log.Fatalf("load economies for REGION=%s: %v", region.ID, err)
 	}
+	transit, err := config.LoadTransit(*root, region.ID)
+	if err != nil {
+		log.Fatalf("load transit countries for REGION=%s: %v", region.ID, err)
+	}
 
-	log.Printf("collector: REGION=%s DATA_DIR=%s economies=%d ripestat_sourceapp=%s",
-		region.ID, dataDir, len(pacific.Countries), region.RipestatSourceApp)
+	log.Printf("collector: REGION=%s DATA_DIR=%s economies=%d transit=%d ripestat_sourceapp=%s",
+		region.ID, dataDir, len(pacific.Countries), len(transit.Countries), region.RipestatSourceApp)
 
 	chk := checksFromEnv()
 	httpClient := &http.Client{Timeout: 30 * time.Second}
 	ctx := context.Background()
 
 	if *runOnce {
-		if err := runOncePass(ctx, *root, dataDir, pacific, chk, httpClient, strings.TrimSpace(strings.ToUpper(*countryFlag)), *verbose); err != nil {
+		if err := runOncePass(ctx, *root, dataDir, pacific, transit, chk, httpClient, strings.TrimSpace(strings.ToUpper(*countryFlag)), *verbose); err != nil {
 			log.Fatal(err)
 		}
 		return
@@ -91,7 +95,7 @@ func main() {
 		log.Printf("collector daemon: first collection %s (%s) immediately, then every %v in shuffled order", c0.ISO2, c0.Name, interval)
 	}
 
-	if err := collectCountry(ctx, *root, dataDir, pacific, c0, chk, httpClient, *verbose); err != nil {
+	if err := collectCountry(ctx, *root, dataDir, pacific, transit, c0, chk, httpClient, *verbose); err != nil {
 		log.Printf("[collector] country %s: %v", c0.ISO2, err)
 	}
 
@@ -100,7 +104,7 @@ func main() {
 		<-t.C
 		c := schedule[next%len(schedule)]
 		next++
-		if err := collectCountry(ctx, *root, dataDir, pacific, c, chk, httpClient, *verbose); err != nil {
+		if err := collectCountry(ctx, *root, dataDir, pacific, transit, c, chk, httpClient, *verbose); err != nil {
 			log.Printf("[collector] country %s: %v", c.ISO2, err)
 		}
 	}
@@ -139,14 +143,14 @@ func logSchedule(prefix string, schedule []config.PacificCountry) {
 	log.Printf("%s: rotation order (shuffled): %s", prefix, strings.Join(order, ", "))
 }
 
-func runOncePass(ctx context.Context, root, dataDir string, pacific *config.PacificList, chk checks.Config, hc *http.Client, iso string, verbose bool) error {
+func runOncePass(ctx context.Context, root, dataDir string, pacific *config.PacificList, transit *config.TransitList, chk checks.Config, hc *http.Client, iso string, verbose bool) error {
 	if iso != "" {
 		log.Printf("[collector] run-once: single country %s", iso)
 		c, err := countryByISO(pacific, iso)
 		if err != nil {
 			return err
 		}
-		if err := collectCountry(ctx, root, dataDir, pacific, c, chk, hc, verbose); err != nil {
+		if err := collectCountry(ctx, root, dataDir, pacific, transit, c, chk, hc, verbose); err != nil {
 			log.Printf("[collector] country %s: %v", c.ISO2, err)
 		}
 		return nil
@@ -157,7 +161,7 @@ func runOncePass(ctx context.Context, root, dataDir string, pacific *config.Paci
 		return err
 	}
 	logSchedule("[collector] run-once", schedule)
-	return runPass(ctx, root, dataDir, pacific, schedule, chk, hc, verbose)
+	return runPass(ctx, root, dataDir, pacific, transit, schedule, chk, hc, verbose)
 }
 
 func countryByISO(pacific *config.PacificList, iso string) (config.PacificCountry, error) {
@@ -170,10 +174,10 @@ func countryByISO(pacific *config.PacificList, iso string) (config.PacificCountr
 	return zero, fmt.Errorf("unknown country %q (not in active region economy list)", iso)
 }
 
-func runPass(ctx context.Context, root, dataDir string, pacific *config.PacificList, schedule []config.PacificCountry, chk checks.Config, hc *http.Client, verbose bool) error {
+func runPass(ctx context.Context, root, dataDir string, pacific *config.PacificList, transit *config.TransitList, schedule []config.PacificCountry, chk checks.Config, hc *http.Client, verbose bool) error {
 	for i, c := range schedule {
 		log.Printf("[collector] run-once: [%d/%d] starting %s (%s)", i+1, len(schedule), c.ISO2, c.Name)
-		if err := collectCountry(ctx, root, dataDir, pacific, c, chk, hc, verbose); err != nil {
+		if err := collectCountry(ctx, root, dataDir, pacific, transit, c, chk, hc, verbose); err != nil {
 			log.Printf("[collector] country %s: %v", c.ISO2, err)
 		}
 	}
@@ -181,9 +185,10 @@ func runPass(ctx context.Context, root, dataDir string, pacific *config.PacificL
 	return nil
 }
 
-func finishIndex(dataDir string, pacific *config.PacificList) error {
+func finishIndex(ctx context.Context, dataDir string, pacific *config.PacificList, transit *config.TransitList, hc *http.Client) error {
+	refreshTransitCountryCaches(ctx, dataDir, transit, hc)
 	idxPath := filepath.Join(dataDir, "index.json")
-	if err := indexbuilder.Rebuild(dataDir, pacific); err != nil {
+	if err := indexbuilder.Rebuild(dataDir, pacific, transit); err != nil {
 		log.Printf("[collector] rebuild index: %v", err)
 		return err
 	}
@@ -192,7 +197,38 @@ func finishIndex(dataDir string, pacific *config.PacificList) error {
 	return nil
 }
 
-func collectCountry(ctx context.Context, root, dataDir string, pacific *config.PacificList, c config.PacificCountry, chk checks.Config, hc *http.Client, verbose bool) error {
+func refreshTransitCountryCaches(ctx context.Context, dataDir string, transit *config.TransitList, hc *http.Client) {
+	if transit == nil || len(transit.Countries) == 0 {
+		return
+	}
+	if skipHEBGP() {
+		log.Printf("[collector] skipping HE transit country listings (COLLECTOR_SKIP_HE_BGP)")
+		return
+	}
+	if skipHETransit() {
+		log.Printf("[collector] skipping HE transit country listings (COLLECTOR_SKIP_HE_TRANSIT)")
+		return
+	}
+	iso2s := make([]string, 0, len(transit.Countries))
+	for _, c := range transit.Countries {
+		iso2s = append(iso2s, c.ISO2)
+	}
+	client := hc
+	if client == nil || client.Timeout < 90*time.Second {
+		client = &http.Client{Timeout: 90 * time.Second}
+	}
+	dir := bgphe.CountryListingCacheDir(dataDir)
+	ttl := bgphe.HETransitCacheTTLFromEnv()
+	tctx, cancel := context.WithTimeout(ctx, time.Duration(len(iso2s)+1)*90*time.Second)
+	defer cancel()
+	ok, errs := bgphe.EnsureTransitCountryCaches(tctx, iso2s, client, dir, ttl, false)
+	log.Printf("[collector] HE transit country listings cached=%d/%d ttl=%s", ok, len(iso2s), ttl)
+	for _, err := range errs {
+		log.Printf("[collector] HE transit listing: %v", err)
+	}
+}
+
+func collectCountry(ctx context.Context, root, dataDir string, pacific *config.PacificList, transit *config.TransitList, c config.PacificCountry, chk checks.Config, hc *http.Client, verbose bool) error {
 	path := filepath.Join(root, "config", "domains", strings.ToUpper(c.ISO2)+".yaml")
 	df, err := config.LoadDomainsFile(path)
 	if err != nil {
@@ -416,8 +452,9 @@ func collectCountry(ctx context.Context, root, dataDir string, pacific *config.P
 		cancel()
 		heASNRecords = recs
 		filled := bgphe.ApplyCachedRoutesToTable(heTable, heASNRecords)
-		log.Printf("[collector] %s: HE ASN cache hits=%d misses=%d fetches=%d fetch_errors=%d budget_stops=%d routes_filled=%d",
-			c.ISO2, heASNStats.Hits, heASNStats.Misses, heASNStats.Fetches, heASNStats.FetchErrors, heASNStats.BudgetStops, filled)
+		peersFilled := bgphe.ApplyCachedPeersToTable(heTable, heASNRecords)
+		log.Printf("[collector] %s: HE ASN cache hits=%d misses=%d fetches=%d fetch_errors=%d budget_stops=%d routes_filled=%d peers_filled=%d",
+			c.ISO2, heASNStats.Hits, heASNStats.Misses, heASNStats.Fetches, heASNStats.FetchErrors, heASNStats.BudgetStops, filled, peersFilled)
 		if ensureErr != nil {
 			log.Printf("[collector] %s: HE ASN cache ensure ended: %v", c.ISO2, ensureErr)
 		}
@@ -464,7 +501,7 @@ func collectCountry(ctx context.Context, root, dataDir string, pacific *config.P
 		return fmt.Errorf("publish %s: %w", out, err)
 	}
 	log.Printf("[collector] %s: published %s (%d domain row(s))", c.ISO2, out, len(results))
-	return finishIndex(dataDir, pacific)
+	return finishIndex(ctx, dataDir, pacific, transit, hc)
 }
 
 // seedDomainResults builds one slot per YAML domain: reuse the last JSON row when the name
@@ -550,6 +587,11 @@ func skipHEBGP() bool {
 // skipHEPeerGraph skips building ipv6_peer_graph when COLLECTOR_SKIP_HE_PEER_GRAPH=1.
 func skipHEPeerGraph() bool {
 	return strings.TrimSpace(os.Getenv("COLLECTOR_SKIP_HE_PEER_GRAPH")) == "1"
+}
+
+// skipHETransit skips fetching curated HE transit country listings.
+func skipHETransit() bool {
+	return strings.TrimSpace(os.Getenv("COLLECTOR_SKIP_HE_TRANSIT")) == "1"
 }
 
 // mergeRPKIFromPrev copies RPKI fields from previous snapshot by ASN when RPKI collection is skipped.

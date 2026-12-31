@@ -1,0 +1,32 @@
+# Curated third-party countries for the home HE peering graph (Caribbean).
+# These ISO2 codes are not monitored economies and have no /country pages.
+# Centroids [lon, lat] place square transit nodes on the graph rim.
+
+countries:
+  - iso2: US
+    name: United States
+    centroid: [-98.0, 39.0]
+  - iso2: NL
+    name: Netherlands
+    centroid: [5.3, 52.1]
+  - iso2: GB
+    name: United Kingdom
+    centroid: [-2.0, 54.0]
+  - iso2: FR
+    name: France
+    centroid: [2.3, 46.6]
+  - iso2: ES
+    name: Spain
+    centroid: [-3.7, 40.4]
+  - iso2: BR
+    name: Brazil
+    centroid: [-51.0, -10.0]
+  - iso2: MX
+    name: Mexico
+    centroid: [-102.0, 23.6]
+  - iso2: CO
+    name: Colombia
+    centroid: [-74.0, 4.6]
+  - iso2: PA
+    name: Panama
+    centroid: [-80.0, 8.5]

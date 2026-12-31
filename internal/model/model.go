@@ -3,7 +3,7 @@ package model
 import "time"
 
 // CollectorVersion is embedded in generated JSON for traceability.
-const CollectorVersion = "0.5.1"
+const CollectorVersion = "0.5.3"
 
 // DeployClass matches UI color semantics (orange / blue / green).
 type DeployClass string
@@ -33,7 +33,25 @@ type IndexCountry struct {
 	Centroid           []float64              `json:"centroid,omitempty"`   // [lon, lat] for GeoJSON/map
 	APNICLabs          *APNICSnapshot         `json:"apnic_labs,omitempty"`
 	RipeAtlas          *RipeAtlasIndexSummary `json:"ripe_atlas,omitempty"` // compact probe census for home table
-	LastCollected      *time.Time             `json:"last_collected,omitempty"`
+	// HE country-listed ASN IPv6 coverage from HE ASN-page IPv6 BGP peers > 0
+	// (excludes APNIC-only / Atlas-only / global-enrich rows).
+	ListedASNCount int        `json:"listed_asn_count,omitempty"`
+	IPv6ASNCount   int        `json:"ipv6_asn_count,omitempty"`
+	ASNIPv6Pct     *float64   `json:"asn_ipv6_pct,omitempty"` // set when listed_asn_count > 0 and peer counts are known; 0 is valid
+	LastCollected  *time.Time `json:"last_collected,omitempty"`
+}
+
+// HasASNIPv6Pct reports whether ASN IPv6 % can be shown.
+func (c IndexCountry) HasASNIPv6Pct() bool {
+	return c.ListedASNCount > 0 && c.ASNIPv6Pct != nil
+}
+
+// ASNIPv6PctValue returns the ASN IPv6 percentage, or 0 when unset.
+func (c IndexCountry) ASNIPv6PctValue() float64 {
+	if c.ASNIPv6Pct == nil {
+		return 0
+	}
+	return *c.ASNIPv6Pct
 }
 
 // DeploymentSummary rolls up domain deployment classes for counters on /country header.
@@ -129,7 +147,7 @@ type BGPHEIPv6PeerNode struct {
 	PeersV6Total  int    `json:"peers_v6_total"` // global HE IPv6 peer count
 	RoutesV4      int    `json:"routes_v4"`
 	RoutesV6      int    `json:"routes_v6"`
-	HasIPv6Routes bool   `json:"has_ipv6_routes"` // RoutesV6 > 0 (same green/red cue as BGP table)
+	HasIPv6Routes bool   `json:"has_ipv6_routes"` // UI fill: IPv6 BGP peers > 0 when peer counts are known
 }
 
 // BGPHEIPv6PeerEdge is an undirected HE-visible peer link (A < B).
@@ -143,19 +161,23 @@ type BGPHEIPv6PeerEdge struct {
 
 // CountryPeerGraph is HE-visible peering among economies (home-page regional graph).
 // Nodes are ISO2 economies; edges exist when distinct HE country-listed ASNs peer across economies.
+// Transit nodes (role=transit) are curated non-monitored countries used as HE-visible third parties.
 type CountryPeerGraph struct {
-	BuiltAt    time.Time         `json:"built_at"`
-	Source     string            `json:"source"`
-	CacheTTL   string            `json:"cache_ttl,omitempty"`
-	Incomplete bool              `json:"incomplete,omitempty"`
-	Nodes      []CountryPeerNode `json:"nodes"`
-	Edges      []CountryPeerEdge `json:"edges"`
+	BuiltAt        time.Time         `json:"built_at"`
+	Source         string            `json:"source"`
+	CacheTTL       string            `json:"cache_ttl,omitempty"`
+	Incomplete     bool              `json:"incomplete,omitempty"`
+	TransitCap     int               `json:"transit_cap,omitempty"`
+	TransitOmitted []string          `json:"transit_omitted,omitempty"`
+	Nodes          []CountryPeerNode `json:"nodes"`
+	Edges          []CountryPeerEdge `json:"edges"`
 }
 
 // CountryPeerNode is one economy in the regional peer graph.
 type CountryPeerNode struct {
 	ISO2          string    `json:"iso2"`
 	Name          string    `json:"name"`
+	Role          string    `json:"role,omitempty"`     // empty/"listed" = monitored economy; "transit" = curated third party
 	ASNCount      int       `json:"asn_count"`          // HE country-listed ASNs only
 	HasIPv6Routes bool      `json:"has_ipv6_routes"`    // any HE-listed ASN with routes_v6 > 0
 	Centroid      []float64 `json:"centroid,omitempty"` // [lon, lat] for map-like layout fallback
@@ -195,7 +217,12 @@ type BGPHENetworkRow struct {
 	// HERoutesGlobal is true when RoutesV4/V6 came from bgp.he.net/AS{n} (worldwide announced
 	// prefixes) rather than the HE country listing. IPv6PreferredPct remains country-scoped.
 	HERoutesGlobal bool `json:"he_routes_global,omitempty"`
-	APNICSamples   int  `json:"apnic_samples,omitempty"`
+	// PeersV4 / PeersV6 are HE ASN-page "BGP Peers Observed" counts (worldwide).
+	// HEPeersKnown is false when the ASN cache/page was unavailable; 0 peers is valid when known.
+	PeersV4      int  `json:"peers_v4"`
+	PeersV6      int  `json:"peers_v6"`
+	HEPeersKnown bool `json:"he_peers_known,omitempty"`
+	APNICSamples int  `json:"apnic_samples,omitempty"`
 	// RPKI (RIPEstat sampled prefix validation)
 	RPKICheckedPrefixes int       `json:"rpki_checked_prefixes,omitempty"`
 	RPKIValid           int       `json:"rpki_valid,omitempty"`
