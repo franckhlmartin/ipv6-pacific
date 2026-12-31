@@ -407,7 +407,7 @@
   {{if or .HasResults .HasBGPHETable}}<script src="/static/js/country-table-ramp.js"></script>{{end}}
   {{if or .HasResults .HasBGPHETable}}<script src="/static/js/table-sort.js"></script>{{end}}
   {{if .HasBGPHETable}}<script src="/static/js/rpki-error-dialog.js"></script>{{end}}
-  {{if .HasIPv6PeerGraph}}<script src="/static/js/ipv6-peer-graph.js"></script>{{end}}
+  {{if .HasIPv6PeerGraph}}<script src="/static/js/peer-graph.js"></script>{{end}}
   <script nonce="{{.Nonce}}">
     window.__PROBE_V4__ = {{if .ProbeV4}}"{{.ProbeV4}}"{{else}}""{{end}};
     window.__PROBE_V6__ = {{if .ProbeV6}}"{{.ProbeV6}}"{{else}}""{{end}};

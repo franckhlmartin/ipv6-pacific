@@ -128,7 +128,7 @@
   <script src="/static/js/pct-color-ramp.js"></script>
   <script src="/static/js/map-home.js"></script>
   <script src="/static/js/economies-table.js"></script>
-  {{if .HasCountryPeerGraph}}<script src="/static/js/country-peer-graph.js"></script>{{end}}
+  {{if .HasCountryPeerGraph}}<script src="/static/js/peer-graph.js"></script>{{end}}
   <script nonce="{{.Nonce}}">
     window.__PROBE_V4__ = {{if .ProbeV4}}"{{.ProbeV4}}"{{else}}""{{end}};
     window.__PROBE_V6__ = {{if .ProbeV6}}"{{.ProbeV6}}"{{else}}""{{end}};
