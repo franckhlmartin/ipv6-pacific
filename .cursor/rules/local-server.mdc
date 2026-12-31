@@ -1,0 +1,10 @@
+---
+description: User owns local web server start/stop; agent must not restart it
+alwaysApply: true
+---
+
+# Local web server
+
+The user starts and stops the local web server (`./scripts/start_server.sh`). Do not kill, restart, or start that server unless the user explicitly asks.
+
+After template, CSS, or JS changes, say that a restart is needed. Do not run the restart yourself.
